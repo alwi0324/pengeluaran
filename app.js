@@ -653,15 +653,16 @@ function updateFilterBarangList(rawFilter = "") {
 filterPekan.addEventListener("change", (e) => {
   const pekanVal = e.target.value;
   const currentMonth = new Date().toISOString().slice(0, 7);
+  const todayStr = new Date().toISOString().split("T")[0];
 
   if (pekanVal) {
+    filterHari.value = "";
     const rentang = getRentangTanggalPekan(pekanVal, currentMonth);
     filterHari.min = rentang.min;
-    filterHari.max = rentang.max;
-    filterHari.value = rentang.min;
+    filterHari.max = rentang.max > todayStr ? todayStr : rentang.max;
   } else {
     filterHari.min = "";
-    filterHari.max = "";
+    filterHari.max = todayStr;
     filterHari.value = "";
   }
 
@@ -686,6 +687,284 @@ filterHari.addEventListener("change", (e) => {
   updateFilterOptions();
   renderTabel();
 });
+
+// State untuk tipe chart aktif ("doughnut" atau "line")
+let currentChartType = "doughnut";
+let myExpenseChart = null;
+
+// Helper untuk mengatur default rentang tanggal modal (Awal bulan s.d. Hari ini)
+function setDefaultChartDateRange() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+
+  const firstDayOfMonth = `${year}-${month}-01`;
+  const today = `${year}-${month}-${day}`;
+
+  chartStartDate.value = firstDayOfMonth;
+  chartEndDate.value = today;
+
+  // Batasi agar tanggal akhir tidak mendahului tanggal mulai, dan maksimal hari ini
+  chartStartDate.max = today;
+  chartEndDate.min = firstDayOfMonth;
+  chartEndDate.max = today;
+}
+
+// Event Buka Modal saat Total Card diklik
+totalCard.addEventListener("click", () => {
+  setDefaultChartDateRange();
+  chartModal.classList.remove("hidden");
+  renderExpenseChart();
+});
+
+// Event Tutup Modal
+closeChartModal.addEventListener("click", () => {
+  chartModal.classList.add("hidden");
+});
+
+chartModal.addEventListener("click", (e) => {
+  if (e.target === chartModal) {
+    chartModal.classList.add("hidden");
+  }
+});
+
+// Event Perubahan Rentang Tanggal di Modal
+chartStartDate.addEventListener("change", () => {
+  if (chartStartDate.value) {
+    chartEndDate.min = chartStartDate.value;
+    if (chartEndDate.value && chartEndDate.value < chartStartDate.value) {
+      chartEndDate.value = chartStartDate.value;
+    }
+  }
+  renderExpenseChart();
+});
+
+chartEndDate.addEventListener("change", () => {
+  if (chartEndDate.value) {
+    chartStartDate.max = chartEndDate.value;
+    if (chartStartDate.value && chartStartDate.value > chartEndDate.value) {
+      chartStartDate.value = chartEndDate.value;
+    }
+  }
+  renderExpenseChart();
+});
+
+// Event Switcher Tipe Chart
+btnChartDoughnut.addEventListener("click", () => {
+  if (currentChartType === "doughnut") return;
+  currentChartType = "doughnut";
+  updateChartSwitcherUI();
+  renderExpenseChart();
+});
+
+btnChartLine.addEventListener("click", () => {
+  if (currentChartType === "line") return;
+  currentChartType = "line";
+  updateChartSwitcherUI();
+  renderExpenseChart();
+});
+
+function updateChartSwitcherUI() {
+  const activeClasses = ["bg-white", "dark:bg-slate-700", "text-brand-600", "dark:text-brand-400", "font-semibold", "shadow-sm"];
+  const inactiveClasses = ["text-slate-500", "dark:text-slate-400", "font-medium"];
+
+  if (currentChartType === "doughnut") {
+    btnChartDoughnut.classList.add(...activeClasses);
+    btnChartDoughnut.classList.remove(...inactiveClasses);
+    btnChartLine.classList.remove(...activeClasses);
+    btnChartLine.classList.add(...inactiveClasses);
+
+    chartModalTitle.textContent = "Persentase Pengeluaran";
+    chartModalSubtitle.textContent = "Sesuai rentang tanggal & filter aktif";
+  } else {
+    btnChartLine.classList.add(...activeClasses);
+    btnChartLine.classList.remove(...inactiveClasses);
+    btnChartDoughnut.classList.remove(...activeClasses);
+    btnChartDoughnut.classList.add(...inactiveClasses);
+
+    chartModalTitle.textContent = "Tren Pengeluaran Harian";
+    chartModalSubtitle.textContent = "Sesuai rentang tanggal & filter aktif";
+  }
+}
+
+// Helper format ringkas tanpa "Rp" untuk label langsung di grafik
+function formatCompactK(num) {
+  if (num === 0) return "0";
+  if (num >= 1000 && num % 1000 === 0) {
+    return `${num / 1000}k`;
+  } else if (num >= 1000) {
+    return `${(num / 1000).toFixed(1).replace(".", ",")}k`;
+  }
+  return `${num}`;
+}
+
+// Fungsi Utama Render Chart (Doughnut & Line dengan Filter Rentang Tanggal Modal)
+function renderExpenseChart() {
+  const startDate = chartStartDate.value;
+  const endDate = chartEndDate.value;
+  const fKategori = filterKatInput.value;
+  const fBarang = filterBarangInput.value;
+
+  // Filter data menggunakan rentang tanggal di modal + filter Kategori & Barang yang aktif
+  let filtered = listTransaksi.filter((t) => {
+    if (startDate && t.tanggal < startDate) return false;
+    if (endDate && t.tanggal > endDate) return false;
+    if (fKategori && t.kategori !== fKategori) return false;
+    if (fBarang && t.namaBarang !== fBarang) return false;
+    return true;
+  });
+
+  const ctx = expenseChart.getContext("2d");
+  if (myExpenseChart) {
+    myExpenseChart.destroy();
+  }
+
+  const isDarkMode = document.documentElement.classList.contains("dark");
+  const textColor = isDarkMode ? "#cbd5e1" : "#475569";
+  const gridColor = isDarkMode ? "rgba(148, 163, 184, 0.1)" : "rgba(148, 163, 184, 0.2)";
+
+  // ==========================================
+  // OPSI 1: DOUGHNUT CHART (PERSENTASE KATEGORI)
+  // ==========================================
+  if (currentChartType === "doughnut") {
+    const categoryTotals = {};
+    let totalSum = 0;
+
+    filtered.forEach((item) => {
+      totalSum += item.harga;
+      categoryTotals[item.kategori] = (categoryTotals[item.kategori] || 0) + item.harga;
+    });
+
+    modalTotalHarga.textContent = `Rp ${totalSum.toLocaleString("id-ID")}`;
+
+    const labels = Object.keys(categoryTotals);
+    const dataValues = Object.values(categoryTotals);
+    const backgroundColors = [
+      "#06b6d4", "#10b981", "#f59e0b", "#d946ef",
+      "#8b5cf6", "#f43f5e", "#6366f1", "#14b8a6",
+    ];
+
+    myExpenseChart = new Chart(ctx, {
+      type: "doughnut",
+      data: {
+        labels: labels,
+        datasets: [{
+          data: dataValues,
+          backgroundColor: backgroundColors.slice(0, labels.length),
+          borderWidth: 2,
+          borderColor: isDarkMode ? "#0f172a" : "#ffffff",
+        }],
+      },
+      plugins: [ChartDataLabels],
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: { boxWidth: 12, font: { size: 11 }, color: textColor },
+          },
+          tooltip: {
+            callbacks: {
+              label: (context) => {
+                const value = context.raw;
+                const pct = totalSum > 0 ? ((value / totalSum) * 100).toFixed(1) : 0;
+                return ` Rp ${value.toLocaleString("id-ID")} (${pct}%)`;
+              },
+            },
+          },
+          datalabels: {
+            color: "#ffffff",
+            font: { weight: "bold", size: 10 },
+            formatter: (value) => {
+              const pct = totalSum > 0 ? (value / totalSum) * 100 : 0;
+              return pct >= 6 ? formatCompactK(value) : "";
+            },
+          },
+        },
+        cutout: "62%",
+      },
+    });
+
+  // ==========================================
+  // OPSI 2: LINE CHART (TREN HARIAN)
+  // ==========================================
+  } else {
+    const dailyTotals = {};
+    let totalSum = 0;
+
+    filtered.forEach((item) => {
+      totalSum += item.harga;
+      dailyTotals[item.tanggal] = (dailyTotals[item.tanggal] || 0) + item.harga;
+    });
+
+    modalTotalHarga.textContent = `Rp ${totalSum.toLocaleString("id-ID")}`;
+
+    const sortedDates = Object.keys(dailyTotals).sort((a, b) => a.localeCompare(b));
+    const labels = sortedDates.map((d) => formatTanggalShort(d));
+    const dataValues = sortedDates.map((d) => dailyTotals[d]);
+
+    myExpenseChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: labels,
+        datasets: [{
+          label: "Pengeluaran",
+          data: dataValues,
+          borderColor: "#3b82f6",
+          backgroundColor: "rgba(59, 130, 246, 0.15)",
+          borderWidth: 2.5,
+          pointBackgroundColor: "#3b82f6",
+          pointBorderColor: isDarkMode ? "#0f172a" : "#ffffff",
+          pointBorderWidth: 2,
+          pointRadius: 4,
+          fill: true,
+          tension: 0.3,
+        }],
+      },
+      plugins: [ChartDataLabels],
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        layout: {
+          padding: { top: 22, right: 14, left: 6, bottom: 0 },
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (context) => ` Rp ${context.raw.toLocaleString("id-ID")}`,
+            },
+          },
+          datalabels: {
+            align: "top",
+            anchor: "end",
+            offset: 2,
+            color: isDarkMode ? "#93c5fd" : "#1d4ed8",
+            font: { weight: "bold", size: 10 },
+            formatter: (value) => formatCompactK(value),
+          },
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: textColor, font: { size: 10 } },
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: gridColor },
+            ticks: {
+              color: textColor,
+              font: { size: 10 },
+              callback: (value) => formatCompactK(value),
+            },
+          },
+        },
+      },
+    });
+  }
+}
 
 function getCategoryNeonStyle(kategori) {
   const categoryStyles = {
