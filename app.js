@@ -60,7 +60,7 @@ const masterBarang = {
     "bumbu opor"
   ],
   "Kebutuhan pokok": ["beras", "minyak goreng", "gula", "garam", "lam-lam", "galon", "token listrik", "kuota", "elpiji", "paket internet"],
-  "Keluarga": ["sangu Aris"]
+  "Keluarga": ["sangu Aris"],
   Transportasi: ["bensin", "ojek", "servis motor", "parkir"],
   "Perawatan badan": ["nivea man", "nivea woman", "rexona", "natasha", "remover Maybelline"],
   Laundry: ["laundry pakaian"],
