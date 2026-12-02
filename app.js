@@ -62,7 +62,7 @@ const masterBarang = {
   "Kebutuhan pokok": ["beras", "minyak goreng", "gula", "garam", "lam-lam", "galon", "token listrik", "kuota", "elpiji", "paket internet"],
   "Keluarga": ["sangu Aris"],
   "Transportasi": ["bensin", "ojek", "servis motor", "parkir"],
-  "Perawatan badan": ["nivea man", "nivea woman", "rexona", "natasha", "remover Maybelline"],
+  "Perawatan badan": ["nivea man", "nivea woman", "rexona", "natasha", "remover Maybelline", "potongan"],
   "Laundry": ["laundry pakaian"],
   "Kebutuhan Alwi": ["S26", "telon", "bedak Cussons", "bedak wajah", "sabun bayi", "odol bayi"],
   "Makanan": ["bakso", "ayam klepek", "angsle", "ayam Kaf", "rocket Chicken", "mie instan", "mie sedaap","indomie", "pop mie", "gado-gado",
@@ -73,6 +73,7 @@ const masterBarang = {
          "kinder Joy", "kinder Bueno", "tahu bakso", "cuanki", "batagor", "gorengan",
          "bakso ikan", "dimsum", "burger", "french fries", "Bronchips", "Wafer selamat"],
   "Alat rumah tangga": ["so klin lantai", "super pel"],
+  "Hiburan": ["crunchyroll", "playground", "mainan Alwi"],
   "Lainnya": [],
 };
 
@@ -114,10 +115,14 @@ function setupTheme() {
 
 // Set Default Date & Max Date hari ini
 function setDefaultDate() {
-  const today = new Date().toISOString().split("T")[0];
-  tanggalInput.value = today;
-  tanggalInput.max = today;
-  updateDateDisplay(today);
+  const today = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  const todayLocal = `${year}-${month}-${day}`;
+  tanggalInput.value = todayLocal;
+  tanggalInput.max = todayLocal;
+  updateDateDisplay(todayLocal);
 }
 
 tanggalInput.addEventListener("change", (e) => {
