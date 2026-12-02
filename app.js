@@ -879,7 +879,7 @@ function renderExpenseChart() {
             font: { weight: "bold", size: 10 },
             formatter: (value) => {
               const pct = totalSum > 0 ? (value / totalSum) * 100 : 0;
-              return pct >= 6 ? formatCompactK(value) : "";
+              return pct >= 5 ? formatCompactK(value) : "";
             },
           },
         },
