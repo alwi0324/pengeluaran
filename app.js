@@ -1,0 +1,911 @@
+// Import Firebase SDK
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import {
+  getFirestore,
+  collection,
+  addDoc,
+  getDocs,
+  query,
+  orderBy,
+} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBHil1eojq2DndJXboCG0kNkSZ1Mf6WO4E",
+  authDomain: "idw-expenditure.firebaseapp.com",
+  databaseURL:
+    "https://idw-expenditure-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "idw-expenditure",
+  storageBucket: "idw-expenditure.firebasestorage.app",
+  messagingSenderId: "775289726265",
+  appId: "1:775289726265:web:dfbeb0ba962819371c34e8",
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// Data Hardcode Barang & Kategori
+const masterBarang = {
+  "Peralatan mandi": [
+    "sabun mandi",
+    "sikat gigi",
+    "shampo",
+    "odol",
+    "detergen",
+    "sabun bayi",
+    "odol bayi",
+  ],
+  "Bahan dapur": [
+    "ladaku",
+    "sajiku",
+    "tempe",
+    "ayam",
+    "tahu",
+    "telur",
+    "kacang panjang",
+    "bayam",
+    "sunlight",
+  ],
+  "Kebutuhan pokok": ["beras", "minyak goreng", "gula", "garam", "lam-lam"],
+  Transportasi: ["bensin", "ojek", "servis motor"],
+  Laundry: ["laundry pakaian"],
+  Lainnya: [],
+};
+
+// State Aplikasi
+let listTransaksi = [];
+let daftarKategori = Object.keys(masterBarang);
+
+// DOM Elements (Hanya yang ID-nya satu kata)
+const tanggalInput = document.getElementById("tanggal");
+const kategoriSelect = document.getElementById("kategori");
+const hargaInput = document.getElementById("harga");
+
+// Inisialisasi awal
+document.addEventListener("DOMContentLoaded", () => {
+  setupTheme();
+  setupCustomDropdown();
+  setupCustomKatDropdown();
+  setDefaultDate();
+  setupCustomFilterDropdowns();
+  loadDataFromFirestore();
+});
+
+// Dark/Light Mode Handler
+function setupTheme() {
+  const html = document.documentElement;
+  themeToggleBtn.addEventListener("click", () => {
+    if (html.classList.contains("dark")) {
+      html.classList.remove("dark");
+      localStorage.setItem("theme", "light");
+    } else {
+      html.classList.add("dark");
+      localStorage.setItem("theme", "dark");
+    }
+  });
+  if (localStorage.getItem("theme") === "light") {
+    html.classList.remove("dark");
+  }
+}
+
+// Set Default Date & Max Date hari ini
+function setDefaultDate() {
+  const today = new Date().toISOString().split("T")[0];
+  tanggalInput.value = today;
+  tanggalInput.max = today;
+  updateDateDisplay(today);
+}
+
+tanggalInput.addEventListener("change", (e) => {
+  updateDateDisplay(e.target.value);
+});
+
+function updateDateDisplay(dateStr) {
+  if (!dateStr) return;
+  const options = {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  };
+  const dateObj = new Date(dateStr);
+  dateDisplay.textContent = dateObj.toLocaleDateString("id-ID", options);
+}
+
+// Helper Format Harga ke "k"
+function formatHargaK(num) {
+  if (num >= 1000 && num % 1000 === 0) {
+    return `Rp ${num / 1000}k`;
+  } else if (num >= 1000) {
+    return `Rp ${(num / 1000).toFixed(1).replace(".", ",")}k`;
+  }
+  return `Rp ${num}`;
+}
+
+// ==========================================
+// 1. CUSTOM DROPDOWN NAMA BARANG (INPUT FORM)
+// ==========================================
+function setupCustomDropdown() {
+  renderDropdownItems("");
+
+  dropdownTrigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = !dropdownPanel.classList.contains("hidden");
+    closeAllDropdowns();
+    if (!isOpen) {
+      dropdownPanel.classList.remove("hidden");
+      dropdownChevron.classList.add("rotate-180");
+      searchBarang.focus();
+    }
+  });
+
+  dropdownPanel.addEventListener("click", (e) => e.stopPropagation());
+
+  searchBarang.addEventListener("input", (e) => {
+    renderDropdownItems(e.target.value.trim());
+  });
+}
+
+function renderDropdownItems(rawFilter = "") {
+  const filterLower = rawFilter.toLowerCase();
+  dropdownListContainer.innerHTML = "";
+  let hasResult = false;
+
+  for (const [kategori, barangs] of Object.entries(masterBarang)) {
+    barangs.forEach((item) => {
+      if (item.toLowerCase().includes(filterLower)) {
+        hasResult = true;
+        const div = document.createElement("div");
+        div.className =
+          "px-3 py-2 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex justify-between items-center transition";
+        div.innerHTML = `
+          <span class="font-medium capitalize text-slate-700 dark:text-slate-200">${item}</span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400">${kategori}</span>
+        `;
+        div.addEventListener("click", () => {
+          selectBarang(item, kategori);
+        });
+        dropdownListContainer.appendChild(div);
+      }
+    });
+  }
+
+  if (rawFilter !== "") {
+    const isExactMatch = Object.values(masterBarang).some((barangs) =>
+      barangs.some((b) => b.toLowerCase() === filterLower),
+    );
+
+    if (!isExactMatch) {
+      const manualDiv = document.createElement("div");
+      manualDiv.className =
+        "px-3 py-2.5 text-xs rounded-xl bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 cursor-pointer flex items-center justify-between font-medium border border-brand-200 dark:border-brand-900 transition";
+      manualDiv.innerHTML = `
+        <span>Tambah "${rawFilter}" sebagai barang baru</span>
+        <i class="fa-solid fa-plus"></i>
+      `;
+      manualDiv.addEventListener("click", () => {
+        // Jika barang baru, biarkan kategori mengikuti pilihan user atau default ke Lainnya jika masih kosong
+        const targetKategori = kategoriSelect.value || "Lainnya";
+        selectBarang(rawFilter, targetKategori);
+      });
+      dropdownListContainer.prepend(manualDiv);
+    }
+  }
+
+  if (!hasResult && rawFilter === "") {
+    dropdownListContainer.innerHTML = `<div class="p-3 text-center text-xs text-slate-400">Belum ada barang di daftar</div>`;
+  }
+}
+
+function selectBarang(item, kategori) {
+  namaBarangInput.value = item;
+  selectedBarangText.textContent = item;
+  selectedBarangText.classList.remove("text-slate-400");
+  selectedBarangText.classList.add("text-slate-800", "dark:text-slate-100");
+
+  // Sinkronkan pilihan ke custom dropdown kategori
+  selectKategori(kategori);
+
+  closeAllDropdowns();
+}
+
+// ==========================================
+// 2. CUSTOM DROPDOWN KATEGORI (INPUT FORM)
+// ==========================================
+function setupCustomKatDropdown() {
+  renderKatDropdownItems("");
+
+  katTrigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = !katPanel.classList.contains("hidden");
+    closeAllDropdowns();
+    if (!isOpen) {
+      katPanel.classList.remove("hidden");
+      katChevron.classList.add("rotate-180");
+      searchKat.focus();
+    }
+  });
+
+  katPanel.addEventListener("click", (e) => e.stopPropagation());
+
+  searchKat.addEventListener("input", (e) => {
+    renderKatDropdownItems(e.target.value.trim());
+  });
+}
+
+function renderKatDropdownItems(rawFilter = "") {
+  const filterLower = rawFilter.toLowerCase();
+  katListContainer.innerHTML = "";
+  let hasResult = false;
+
+  daftarKategori.forEach((kat) => {
+    if (kat.toLowerCase().includes(filterLower)) {
+      hasResult = true;
+      const div = document.createElement("div");
+      div.className =
+        "px-3 py-2 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex justify-between items-center transition";
+      div.innerHTML = `<span class="font-medium text-slate-700 dark:text-slate-200">${kat}</span>`;
+      div.addEventListener("click", () => {
+        selectKategori(kat);
+        closeAllDropdowns();
+      });
+      katListContainer.appendChild(div);
+    }
+  });
+
+  // Opsi tambah kategori baru tanpa mengubah kapitalisasi yang diketik user
+  if (rawFilter !== "") {
+    const isExactMatch = daftarKategori.some(
+      (k) => k.toLowerCase() === filterLower,
+    );
+
+    if (!isExactMatch) {
+      const manualDiv = document.createElement("div");
+      manualDiv.className =
+        "px-3 py-2.5 text-xs rounded-xl bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 cursor-pointer flex items-center justify-between font-medium border border-brand-200 dark:border-brand-900 transition";
+      manualDiv.innerHTML = `
+        <span>Tambah "${rawFilter}" sebagai kategori baru</span>
+        <i class="fa-solid fa-plus"></i>
+      `;
+      manualDiv.addEventListener("click", () => {
+        if (!daftarKategori.includes(rawFilter)) {
+          daftarKategori.push(rawFilter);
+        }
+        if (!masterBarang[rawFilter]) {
+          masterBarang[rawFilter] = [];
+        }
+        selectKategori(rawFilter);
+        closeAllDropdowns();
+      });
+      katListContainer.prepend(manualDiv);
+    }
+  }
+
+  if (!hasResult && rawFilter === "") {
+    katListContainer.innerHTML = `<div class="p-3 text-center text-xs text-slate-400">Belum ada kategori</div>`;
+  }
+}
+
+function selectKategori(kat) {
+  kategoriSelect.value = kat;
+  selectedKatInputText.textContent = kat;
+  selectedKatInputText.classList.remove("text-slate-400");
+  selectedKatInputText.classList.add("text-slate-800", "dark:text-slate-100");
+}
+
+btnThousand.addEventListener("click", () => {
+  let val = parseInt(hargaInput.value) || 0;
+  if (val === 0) {
+    hargaInput.value = "1000";
+  } else {
+    hargaInput.value = val * 1000;
+  }
+});
+
+// ==========================================
+// 3. CUSTOM DROPDOWN FILTER TABEL
+// ==========================================
+function setupCustomFilterDropdowns() {
+  // Trigger Kategori
+  filterKatTrigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = !filterKatPanel.classList.contains("hidden");
+    closeAllDropdowns();
+    if (!isOpen) {
+      filterKatPanel.classList.remove("hidden");
+      filterKatChevron.classList.add("rotate-180");
+      searchFilterKat.focus();
+    }
+  });
+
+  filterKatPanel.addEventListener("click", (e) => e.stopPropagation());
+
+  searchFilterKat.addEventListener("input", (e) => {
+    updateFilterCategoryList(e.target.value.trim());
+  });
+
+  // Trigger Barang
+  filterBarangTrigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = !filterBarangPanel.classList.contains("hidden");
+    closeAllDropdowns();
+    if (!isOpen) {
+      filterBarangPanel.classList.remove("hidden");
+      filterBarangChevron.classList.add("rotate-180");
+      searchFilterBarang.focus();
+    }
+  });
+
+  filterBarangPanel.addEventListener("click", (e) => e.stopPropagation());
+
+  searchFilterBarang.addEventListener("input", (e) => {
+    updateFilterBarangList(e.target.value.trim());
+  });
+
+  // Tutup semua dropdown saat klik di luar area
+  document.addEventListener("click", () => {
+    closeAllDropdowns();
+  });
+}
+
+function closeAllDropdowns() {
+  dropdownPanel.classList.add("hidden");
+  dropdownChevron.classList.remove("rotate-180");
+  searchBarang.value = "";
+  renderDropdownItems("");
+
+  katPanel.classList.add("hidden");
+  katChevron.classList.remove("rotate-180");
+  searchKat.value = "";
+  renderKatDropdownItems("");
+
+  filterKatPanel.classList.add("hidden");
+  filterKatChevron.classList.remove("rotate-180");
+  searchFilterKat.value = "";
+
+  filterBarangPanel.classList.add("hidden");
+  filterBarangChevron.classList.remove("rotate-180");
+  searchFilterBarang.value = "";
+}
+
+// ==========================================
+// 4. FIRESTORE DATA & FORM SUBMIT
+// ==========================================
+async function loadDataFromFirestore() {
+  try {
+    const q = query(collection(db, "pengeluaran"), orderBy("tanggal", "desc"));
+    const querySnapshot = await getDocs(q);
+    listTransaksi = [];
+    querySnapshot.forEach((doc) => {
+      const data = doc.data();
+      listTransaksi.push({ id: doc.id, ...data });
+
+      // Sinkronkan kategori & barang dari database ke daftar lokal agar muncul di dropdown input
+      if (data.kategori) {
+        if (
+          !daftarKategori.some(
+            (k) => k.toLowerCase() === data.kategori.toLowerCase(),
+          )
+        ) {
+          daftarKategori.push(data.kategori);
+        }
+        if (!masterBarang[data.kategori]) {
+          masterBarang[data.kategori] = [];
+        }
+        if (
+          data.namaBarang &&
+          !masterBarang[data.kategori].some(
+            (b) => b.toLowerCase() === data.namaBarang.toLowerCase(),
+          )
+        ) {
+          masterBarang[data.kategori].push(data.namaBarang);
+        }
+      }
+    });
+
+    renderDropdownItems("");
+    renderKatDropdownItems("");
+    updateFilterOptions();
+    renderTabel();
+  } catch (error) {
+    console.error("Gagal memuat data:", error);
+  }
+}
+
+expenseForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!namaBarangInput.value) {
+    alert("Silakan pilih atau masukkan nama barang terlebih dahulu.");
+    return;
+  }
+  if (!kategoriSelect.value) {
+    alert("Silakan pilih atau masukkan kategori terlebih dahulu.");
+    return;
+  }
+
+  const barangBaruName = namaBarangInput.value.trim();
+  const kategoriBaru = kategoriSelect.value.trim();
+
+  // Pastikan kategori tercatat di daftarKategori & masterBarang
+  if (
+    !daftarKategori.some((k) => k.toLowerCase() === kategoriBaru.toLowerCase())
+  ) {
+    daftarKategori.push(kategoriBaru);
+  }
+  if (!masterBarang[kategoriBaru]) {
+    masterBarang[kategoriBaru] = [];
+  }
+
+  // Pastikan barang tercatat di masterBarang
+  let isExist = false;
+  for (const barangs of Object.values(masterBarang)) {
+    if (barangs.some((b) => b.toLowerCase() === barangBaruName.toLowerCase())) {
+      isExist = true;
+      break;
+    }
+  }
+  if (!isExist) {
+    masterBarang[kategoriBaru].push(barangBaruName);
+  }
+
+  const dataBaru = {
+    tanggal: tanggalInput.value,
+    namaBarang: barangBaruName,
+    kategori: kategoriBaru,
+    harga: Number(hargaInput.value),
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    await addDoc(collection(db, "pengeluaran"), dataBaru);
+    expenseForm.reset();
+    setDefaultDate();
+
+    // Reset tampilan dropdown Barang
+    selectedBarangText.textContent = "-- Pilih atau ketik barang --";
+    selectedBarangText.classList.add("text-slate-400");
+    selectedBarangText.classList.remove(
+      "text-slate-800",
+      "dark:text-slate-100",
+    );
+    namaBarangInput.value = "";
+
+    // Reset tampilan dropdown Kategori
+    selectedKatInputText.textContent = "-- Pilih atau ketik kategori --";
+    selectedKatInputText.classList.add("text-slate-400");
+    selectedKatInputText.classList.remove(
+      "text-slate-800",
+      "dark:text-slate-100",
+    );
+    kategoriSelect.value = "";
+
+    loadDataFromFirestore();
+  } catch (error) {
+    console.error("Gagal menyimpan:", error);
+    alert("Terjadi kesalahan saat menyimpan data.");
+  }
+});
+
+// ==========================================
+// 5. FILTERING & RENDER TABEL
+// ==========================================
+function getPekanBulan(dateStr) {
+  const date = new Date(dateStr);
+  const day = date.getDate();
+  if (day <= 7) return 1;
+  if (day <= 14) return 2;
+  if (day <= 21) return 3;
+  return 4;
+}
+
+function getRentangTanggalPekan(pekanNum, yearMonthStr) {
+  const [year, month] = yearMonthStr.split("-").map(Number);
+  let startDay, endDay;
+  if (pekanNum == 1) {
+    startDay = 1;
+    endDay = 7;
+  } else if (pekanNum == 2) {
+    startDay = 8;
+    endDay = 14;
+  } else if (pekanNum == 3) {
+    startDay = 15;
+    endDay = 21;
+  } else {
+    startDay = 22;
+    const lastDayObj = new Date(year, month, 0);
+    endDay = lastDayObj.getDate();
+  }
+
+  const pad = (n) => String(n).padStart(2, "0");
+  return {
+    min: `${year}-${pad(month)}-${pad(startDay)}`,
+    max: `${year}-${pad(month)}-${pad(endDay)}`,
+  };
+}
+
+function updateFilterOptions() {
+  updateFilterCategoryList("");
+  updateFilterBarangList("");
+}
+
+function updateFilterCategoryList(rawFilter = "") {
+  const filterLower = rawFilter.toLowerCase();
+  filterKatListContainer.innerHTML = "";
+
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  const fPekan = filterPekan.value;
+  const fHari = filterHari.value;
+
+  let timeFiltered = listTransaksi.filter((t) => {
+    if (!t.tanggal.startsWith(currentMonth)) return false;
+    if (fHari && t.tanggal !== fHari) return false;
+    if (fPekan && !fHari && getPekanBulan(t.tanggal) != fPekan) return false;
+    return true;
+  });
+
+  const uniqueKategori = [...new Set(timeFiltered.map((t) => t.kategori))];
+
+  const allDiv = document.createElement("div");
+  allDiv.className =
+    "px-3 py-2 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-slate-500 font-medium transition";
+  allDiv.textContent = "Semua Kategori";
+  allDiv.addEventListener("click", () => {
+    filterKatInput.value = "";
+    selectedKatText.textContent = "Semua Kategori";
+    selectedKatText.classList.add("text-slate-400");
+
+    filterBarangInput.value = "";
+    selectedBarangFilterText.textContent = "Semua Barang";
+    selectedBarangFilterText.classList.add("text-slate-400");
+
+    closeAllDropdowns();
+    updateFilterBarangList("");
+    renderTabel();
+  });
+  filterKatListContainer.appendChild(allDiv);
+
+  let hasRes = false;
+  uniqueKategori.forEach((k) => {
+    if (k.toLowerCase().includes(filterLower)) {
+      hasRes = true;
+      const div = document.createElement("div");
+      div.className =
+        "px-3 py-2 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer font-medium text-slate-700 dark:text-slate-200 transition";
+      div.textContent = k;
+      div.addEventListener("click", () => {
+        filterKatInput.value = k;
+        selectedKatText.textContent = k;
+        selectedKatText.classList.remove("text-slate-400");
+
+        filterBarangInput.value = "";
+        selectedBarangFilterText.textContent = "Semua Barang";
+        selectedBarangFilterText.classList.add("text-slate-400");
+
+        closeAllDropdowns();
+        updateFilterBarangList("");
+        renderTabel();
+      });
+      filterKatListContainer.appendChild(div);
+    }
+  });
+
+  if (!hasRes && rawFilter !== "") {
+    filterKatListContainer.innerHTML += `<div class="p-2 text-center text-xs text-slate-400">Kategori tidak ditemukan</div>`;
+  }
+}
+
+function updateFilterBarangList(rawFilter = "") {
+  const filterLower = rawFilter.toLowerCase();
+  filterBarangListContainer.innerHTML = "";
+
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  const fPekan = filterPekan.value;
+  const fHari = filterHari.value;
+  const fKategori = filterKatInput.value;
+
+  let timeFiltered = listTransaksi.filter((t) => {
+    if (!t.tanggal.startsWith(currentMonth)) return false;
+    if (fHari && t.tanggal !== fHari) return false;
+    if (fPekan && !fHari && getPekanBulan(t.tanggal) != fPekan) return false;
+    if (fKategori && t.kategori !== fKategori) return false;
+    return true;
+  });
+
+  const uniqueBarang = [...new Set(timeFiltered.map((t) => t.namaBarang))];
+
+  const allDiv = document.createElement("div");
+  allDiv.className =
+    "px-3 py-2 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-slate-500 font-medium transition";
+  allDiv.textContent = "Semua Barang";
+  allDiv.addEventListener("click", () => {
+    filterBarangInput.value = "";
+    selectedBarangFilterText.textContent = "Semua Barang";
+    selectedBarangFilterText.classList.add("text-slate-400");
+    closeAllDropdowns();
+    renderTabel();
+  });
+  filterBarangListContainer.appendChild(allDiv);
+
+  let hasRes = false;
+  uniqueBarang.forEach((b) => {
+    if (b.toLowerCase().includes(filterLower)) {
+      hasRes = true;
+      const div = document.createElement("div");
+      div.className =
+        "px-3 py-2 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex justify-between items-center transition";
+      div.innerHTML = `<span class="font-medium capitalize text-slate-700 dark:text-slate-200">${b}</span>`;
+      div.addEventListener("click", () => {
+        filterBarangInput.value = b;
+        selectedBarangFilterText.textContent =
+          b.charAt(0).toUpperCase() + b.slice(1);
+        selectedBarangFilterText.classList.remove("text-slate-400");
+        closeAllDropdowns();
+        renderTabel();
+      });
+      filterBarangListContainer.appendChild(div);
+    }
+  });
+
+  if (!hasRes && rawFilter !== "") {
+    filterBarangListContainer.innerHTML += `<div class="p-2 text-center text-xs text-slate-400">Barang tidak ditemukan</div>`;
+  }
+}
+
+filterPekan.addEventListener("change", (e) => {
+  const pekanVal = e.target.value;
+  const currentMonth = new Date().toISOString().slice(0, 7);
+
+  if (pekanVal) {
+    const rentang = getRentangTanggalPekan(pekanVal, currentMonth);
+    filterHari.min = rentang.min;
+    filterHari.max = rentang.max;
+    filterHari.value = rentang.min;
+  } else {
+    filterHari.min = "";
+    filterHari.max = "";
+    filterHari.value = "";
+  }
+
+  updateFilterOptions();
+  renderTabel();
+});
+
+filterHari.addEventListener("change", (e) => {
+  const val = e.target.value;
+  if (val) {
+    const pekan = getPekanBulan(val);
+    filterPekan.value = pekan;
+    const rentang = getRentangTanggalPekan(pekan, val.slice(0, 7));
+    filterHari.min = rentang.min;
+    filterHari.max = rentang.max;
+  } else {
+    filterPekan.value = "";
+    filterHari.min = "";
+    filterHari.max = "";
+  }
+
+  updateFilterOptions();
+  renderTabel();
+});
+
+function getCategoryNeonStyle(kategori) {
+  const categoryStyles = {
+    "Peralatan mandi": {
+      border: "border-cyan-500/60",
+      glow: "shadow-[0_0_12px_rgba(6,182,212,0.3)]",
+      badge: "bg-cyan-500/15 text-cyan-300 border-cyan-500/40",
+    },
+    "Bahan dapur": {
+      border: "border-emerald-500/60",
+      glow: "shadow-[0_0_12px_rgba(16,185,129,0.3)]",
+      badge: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
+    },
+    Transportasi: {
+      border: "border-amber-500/60",
+      glow: "shadow-[0_0_12px_rgba(245,158,11,0.3)]",
+      badge: "bg-amber-500/15 text-amber-300 border-amber-500/40",
+    },
+    Laundry: {
+      border: "border-fuchsia-500/60",
+      glow: "shadow-[0_0_12px_rgba(217,70,239,0.3)]",
+      badge: "bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/40",
+    },
+    Lainnya: {
+      border: "border-violet-500/60",
+      glow: "shadow-[0_0_12px_rgba(139,92,246,0.3)]",
+      badge: "bg-violet-500/15 text-violet-300 border-violet-500/40",
+    },
+  };
+
+  if (categoryStyles[kategori]) {
+    return categoryStyles[kategori];
+  }
+
+  let hash = 0;
+  for (let i = 0; i < kategori.length; i++) {
+    hash = kategori.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const dynamicPalettes = [
+    {
+      border: "border-rose-500/60",
+      glow: "shadow-[0_0_12px_rgba(244,63,94,0.3)]",
+      badge: "bg-rose-500/15 text-rose-300 border-rose-500/40",
+    },
+    {
+      border: "border-indigo-500/60",
+      glow: "shadow-[0_0_12px_rgba(99,102,241,0.3)]",
+      badge: "bg-indigo-500/15 text-indigo-300 border-indigo-500/40",
+    },
+    {
+      border: "border-teal-500/60",
+      glow: "shadow-[0_0_12px_rgba(20,184,166,0.3)]",
+      badge: "bg-teal-500/15 text-teal-300 border-teal-500/40",
+    },
+    {
+      border: "border-pink-500/60",
+      glow: "shadow-[0_0_12px_rgba(236,72,153,0.3)]",
+      badge: "bg-pink-500/15 text-pink-300 border-pink-500/40",
+    },
+  ];
+  return dynamicPalettes[Math.abs(hash) % dynamicPalettes.length];
+}
+
+// Helper untuk mendeteksi ikon FontAwesome secara cerdas berdasarkan nama kategori
+function getCategoryIcon(kategori) {
+  const katLower = kategori.toLowerCase();
+
+  if (
+    katLower.includes("mandi") ||
+    katLower.includes("toilet") ||
+    katLower.includes("sabun")
+  )
+    return "fa-bath";
+  if (
+    katLower.includes("dapur") ||
+    katLower.includes("makan") ||
+    katLower.includes("konsumsi") ||
+    katLower.includes("sembako")
+  )
+    return "fa-utensils";
+  if (
+    katLower.includes("transport") ||
+    katLower.includes("bensin") ||
+    katLower.includes("motor") ||
+    katLower.includes("mobil")
+  )
+    return "fa-car";
+  if (
+    katLower.includes("laundry") ||
+    katLower.includes("cuci") ||
+    katLower.includes("pakaian")
+  )
+    return "fa-shirt";
+  if (
+    katLower.includes("perkakas") ||
+    katLower.includes("rumah") ||
+    katLower.includes("alat")
+  )
+    return "fa-hammer";
+  if (
+    katLower.includes("elektronik") ||
+    katLower.includes("gadget") ||
+    katLower.includes("hp")
+  )
+    return "fa-laptop";
+  if (
+    katLower.includes("kesehatan") ||
+    katLower.includes("obat") ||
+    katLower.includes("dokter")
+  )
+    return "fa-notes-medical";
+  if (
+    katLower.includes("hiburan") ||
+    katLower.includes("game") ||
+    katLower.includes("nonton")
+  )
+    return "fa-gamepad";
+
+  // Default ikon jika kategori baru dan tidak ada keyword yang cocok
+  return "fa-layer-group";
+}
+
+// Render Tabel: Group by Kategori (Sorted A-Z Nama Kategori) + Sort A-Z Nama Barang + Dinamis Ikon
+function renderTabel() {
+  const fPekan = filterPekan.value;
+  const fHari = filterHari.value;
+  const fKategori = filterKatInput.value;
+  const fBarang = filterBarangInput.value;
+  const currentMonth = new Date().toISOString().slice(0, 7);
+
+  let filtered = listTransaksi.filter((t) => {
+    const isCurrentMonth = t.tanggal.startsWith(currentMonth);
+    if (!isCurrentMonth) return false;
+
+    if (fHari && t.tanggal !== fHari) return false;
+    if (fPekan && !fHari && getPekanBulan(t.tanggal) != fPekan) return false;
+    if (fKategori && t.kategori !== fKategori) return false;
+    if (fBarang && t.namaBarang !== fBarang) return false;
+
+    return true;
+  });
+
+  tabelPengeluaran.innerHTML = "";
+  let totalHarga = 0;
+
+  if (filtered.length === 0) {
+    tabelPengeluaran.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-slate-400">Tidak ada data ditemukan.</td></tr>`;
+  } else {
+    const groupedData = {};
+    filtered.forEach((item) => {
+      totalHarga += item.harga;
+      if (!groupedData[item.kategori]) {
+        groupedData[item.kategori] = [];
+      }
+      groupedData[item.kategori].push(item);
+    });
+
+    // 1. URUTKAN KATEGORI SECARA A-Z (Alphabetical)
+    const sortedKategoriKeys = Object.keys(groupedData).sort((a, b) =>
+      a.localeCompare(b, "id", { sensitivity: "accent" }),
+    );
+
+    // 2. Loop berdasarkan kategori yang sudah di-sort A-Z
+    sortedKategoriKeys.forEach((kategori) => {
+      const items = groupedData[kategori];
+
+      // Urutkan item di dalam kategori secara A-Z berdasarkan namaBarang
+      items.sort((a, b) =>
+        a.namaBarang.localeCompare(b.namaBarang, "id", {
+          sensitivity: "accent",
+        }),
+      );
+
+      const subTotal = items.reduce((sum, item) => sum + item.harga, 0);
+      const neon = getCategoryNeonStyle(kategori);
+      const iconClass = getCategoryIcon(kategori);
+
+      const groupHeaderTr = document.createElement("tr");
+      groupHeaderTr.innerHTML = `
+        <td colspan="4" class="px-3 pt-3 pb-1.5 bg-slate-100/60 dark:bg-slate-900/90">
+          <span class="inline-block px-3 py-1 text-[11px] font-bold rounded-lg border ${neon.badge} ${neon.glow}">
+            <i class="fa-solid ${iconClass} mr-1.5"></i> ${kategori} (${items.length} item) = ${formatHargaK(subTotal)}
+          </span>
+        </td>
+      `;
+      tabelPengeluaran.appendChild(groupHeaderTr);
+
+      items.forEach((item) => {
+        const tr = document.createElement("tr");
+        tr.className = `border-l-2 ${neon.border} hover:bg-slate-100/80 dark:hover:bg-slate-900/50 transition`;
+        tr.innerHTML = `
+          <td class="p-3 text-slate-600 dark:text-slate-300">${item.tanggal}</td>
+          <td class="p-3 font-medium normal-case">${item.namaBarang.charAt(0).toUpperCase() + item.namaBarang.slice(1)}</td>
+          <td class="p-3"><span class="px-2 py-0.5 text-[10px] rounded-full border ${neon.badge}">${item.kategori}</span></td>
+          <td class="p-3 text-right font-semibold">${formatHargaK(item.harga)}</td>
+        `;
+        tabelPengeluaran.appendChild(tr);
+      });
+    });
+  }
+
+  totalHargaTampil.textContent = `Rp ${totalHarga.toLocaleString("id-ID")}`;
+  itemCount.textContent = `${filtered.length} item`;
+}
+
+btnResetFilter.addEventListener("click", () => {
+  filterPekan.value = "";
+  filterHari.value = "";
+  filterHari.min = "";
+  filterHari.max = "";
+
+  filterKatInput.value = "";
+  selectedKatText.textContent = "Semua Kategori";
+  selectedKatText.classList.add("text-slate-400");
+
+  filterBarangInput.value = "";
+  selectedBarangFilterText.textContent = "Semua Barang";
+  selectedBarangFilterText.classList.add("text-slate-400");
+
+  closeAllDropdowns();
+  updateFilterOptions();
+  renderTabel();
+});

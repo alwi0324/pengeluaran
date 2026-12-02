@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="id" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SakuTrack - Pengeluaran Harian</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              brand: { 50: "#eff6ff", 500: "#3b82f6", 600: "#2563eb" },
+            },
+          },
+        },
+      };
+    </script>
+    <link rel="stylesheet" href="style.css" />
+    <!-- FontAwesome for Icons -->
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+  </head>
+  <body
+    class="bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-h-screen transition-colors duration-200"
+  >
+    <div
+      class="max-w-md mx-auto min-h-screen flex flex-col bg-white dark:bg-slate-950 shadow-xl border-x border-slate-200 dark:border-slate-800"
+    >
+      <!-- Header -->
+      <header
+        class="p-4 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center sticky top-0 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md z-20"
+      >
+        <div>
+          <h1 class="text-lg font-bold tracking-tight">SakuTrack</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Catat Pengeluaran Harian
+          </p>
+        </div>
+        <button
+          id="themeToggleBtn"
+          class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:scale-105 transition"
+        >
+          <i class="fa-solid fa-moon dark:hidden"></i>
+          <i class="fa-solid fa-sun hidden dark:inline"></i>
+        </button>
+      </header>
+
+      <!-- Main Content -->
+      <main class="flex-1 p-4 space-y-6 pb-24">
+        <!-- Input Form Card -->
+        <section
+          class="bg-slate-50 dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm"
+        >
+          <h2
+            class="text-sm font-semibold mb-3 flex items-center gap-2 text-brand-600 dark:text-brand-400"
+          >
+            <i class="fa-solid fa-plus-circle"></i> Tambah Transaksi
+          </h2>
+
+          <form id="expenseForm" class="space-y-4">
+            <!-- Tanggal -->
+            <div>
+              <label
+                class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1"
+                >Tanggal</label
+              >
+              <div
+                class="date-container relative bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 flex items-center justify-between cursor-pointer"
+              >
+                <span id="dateDisplay" class="text-sm pointer-events-none"
+                  >Pilih Tanggal</span
+                >
+                <i
+                  class="fa-regular fa-calendar text-slate-400 pointer-events-none"
+                ></i>
+                <input
+                  type="date"
+                  id="tanggal"
+                  class="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                  required
+                />
+              </div>
+            </div>
+
+            <!-- Nama Barang (Custom Elegant Dropdown + Manual Input) -->
+            <div class="relative">
+              <label
+                class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1"
+                >Nama Barang</label
+              >
+
+              <div
+                id="dropdownTrigger"
+                class="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm flex justify-between items-center cursor-pointer select-none"
+              >
+                <span id="selectedBarangText" class="text-slate-400"
+                  >-- Pilih atau ketik barang --</span
+                >
+                <i
+                  id="dropdownChevron"
+                  class="fa-solid fa-chevron-down text-xs text-slate-400 transition-transform duration-200"
+                ></i>
+              </div>
+
+              <input type="hidden" id="namaBarangInput" required />
+
+              <div
+                id="dropdownPanel"
+                class="hidden absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-30 p-2 space-y-2 backdrop-blur-md"
+              >
+                <div class="relative px-1 pt-1">
+                  <i
+                    class="fa-solid fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400"
+                  ></i>
+                  <input
+                    type="text"
+                    id="searchBarang"
+                    placeholder="Cari atau ketik barang baru..."
+                    class="w-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 rounded-xl pl-9 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+                <div
+                  id="dropdownListContainer"
+                  class="max-h-48 overflow-y-auto space-y-1 py-1 px-1"
+                ></div>
+              </div>
+            </div>
+
+            <!-- Kategori -->
+            <div>
+              <!-- Kategori (Custom Elegant Dropdown + Manual Input) -->
+              <div class="relative">
+                <label
+                  class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1"
+                  >Kategori</label
+                >
+
+                <div
+                  id="katTrigger"
+                  class="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm flex justify-between items-center cursor-pointer select-none"
+                >
+                  <span id="selectedKatInputText" class="text-slate-400"
+                    >-- Pilih atau ketik kategori --</span
+                  >
+                  <i
+                    id="katChevron"
+                    class="fa-solid fa-chevron-down text-xs text-slate-400 transition-transform duration-200"
+                  ></i>
+                </div>
+
+                <input type="hidden" id="kategori" required />
+
+                <div
+                  id="katPanel"
+                  class="hidden absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-30 p-2 space-y-2 backdrop-blur-md"
+                >
+                  <div class="relative px-1 pt-1">
+                    <i
+                      class="fa-solid fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400"
+                    ></i>
+                    <input
+                      type="text"
+                      id="searchKat"
+                      placeholder="Cari atau ketik kategori baru..."
+                      class="w-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 rounded-xl pl-9 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
+                  </div>
+                  <div
+                    id="katListContainer"
+                    class="max-h-48 overflow-y-auto space-y-1 py-1 px-1"
+                  ></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Harga dengan tombol 000 -->
+            <div>
+              <label
+                class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1"
+                >Harga (Rp)</label
+              >
+              <div class="flex gap-2">
+                <input
+                  type="number"
+                  id="harga"
+                  placeholder="0"
+                  min="0"
+                  class="flex-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  required
+                />
+                <button
+                  type="button"
+                  id="btnThousand"
+                  class="bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 font-bold px-4 rounded-xl text-sm transition active:scale-95"
+                >
+                  000
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              class="w-full bg-brand-600 hover:bg-brand-500 text-white font-medium py-3 rounded-xl text-sm shadow-md shadow-brand-500/20 transition active:scale-[0.98]"
+            >
+              Simpan Pengeluaran
+            </button>
+          </form>
+        </section>
+
+        <!-- Filter & Summary Section (Grid 2x2) -->
+        <section class="space-y-3">
+          <div class="grid grid-cols-2 gap-2">
+            <!-- 1. Filter Pekan -->
+            <div>
+              <label
+                class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1"
+                >Pilih Pekan</label
+              >
+              <select
+                id="filterPekan"
+                class="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-2 text-xs focus:outline-none"
+              >
+                <option value="">Semua Pekan</option>
+                <option value="1">Pekan 1</option>
+                <option value="2">Pekan 2</option>
+                <option value="3">Pekan 3</option>
+                <option value="4">Pekan 4</option>
+              </select>
+            </div>
+
+            <!-- 2. Filter Hari (Tanggal) -->
+            <div>
+              <label
+                class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1"
+                >Filter Hari</label
+              >
+              <input
+                type="date"
+                id="filterHari"
+                class="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-[7px] text-xs focus:outline-none text-slate-700 dark:text-slate-200"
+              />
+            </div>
+
+            <!-- 3. Filter Kategori (Custom Dropdown) -->
+            <div class="relative">
+              <label
+                class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1"
+                >Filter Kategori</label
+              >
+              <div
+                id="filterKatTrigger"
+                class="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs flex justify-between items-center cursor-pointer select-none"
+              >
+                <span id="selectedKatText" class="text-slate-400"
+                  >Semua Kategori</span
+                >
+                <i
+                  id="filterKatChevron"
+                  class="fa-solid fa-chevron-down text-[10px] text-slate-400 transition-transform duration-200"
+                ></i>
+              </div>
+              <input type="hidden" id="filterKatInput" value="" />
+
+              <div
+                id="filterKatPanel"
+                class="hidden absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-30 p-2 space-y-2 backdrop-blur-md"
+              >
+                <div class="relative px-1 pt-1">
+                  <i
+                    class="fa-solid fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400"
+                  ></i>
+                  <input
+                    type="text"
+                    id="searchFilterKat"
+                    placeholder="Cari kategori..."
+                    class="w-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 rounded-xl pl-9 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+                <div
+                  id="filterKatListContainer"
+                  class="max-h-40 overflow-y-auto space-y-1 py-1 px-1"
+                ></div>
+              </div>
+            </div>
+
+            <!-- 4. Filter Barang (Custom Dropdown) -->
+            <div class="relative">
+              <label
+                class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1"
+                >Filter Barang</label
+              >
+              <div
+                id="filterBarangTrigger"
+                class="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs flex justify-between items-center cursor-pointer select-none"
+              >
+                <span id="selectedBarangFilterText" class="text-slate-400"
+                  >Semua Barang</span
+                >
+                <i
+                  id="filterBarangChevron"
+                  class="fa-solid fa-chevron-down text-[10px] text-slate-400 transition-transform duration-200"
+                ></i>
+              </div>
+              <input type="hidden" id="filterBarangInput" value="" />
+
+              <div
+                id="filterBarangPanel"
+                class="hidden absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-30 p-2 space-y-2 backdrop-blur-md"
+              >
+                <div class="relative px-1 pt-1">
+                  <i
+                    class="fa-solid fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400"
+                  ></i>
+                  <input
+                    type="text"
+                    id="searchFilterBarang"
+                    placeholder="Cari barang..."
+                    class="w-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 rounded-xl pl-9 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+                <div
+                  id="filterBarangListContainer"
+                  class="max-h-40 overflow-y-auto space-y-1 py-1 px-1"
+                ></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tombol Reset Filter (Di atas Total Harga Terpilih) -->
+          <div class="flex justify-end">
+            <button
+              type="button"
+              id="btnResetFilter"
+              class="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 bg-slate-100 dark:bg-slate-800/80 hover:bg-rose-50 dark:hover:bg-rose-950/30 border border-slate-200 dark:border-slate-700/80 px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition active:scale-95"
+            >
+              <i class="fa-solid fa-rotate-left text-[11px]"></i> Reset Filter
+            </button>
+          </div>
+        </section>
+
+        <!-- Total Card -->
+        <section
+          class="bg-gradient-to-br from-brand-600 to-blue-700 text-white p-4 rounded-2xl shadow-lg flex justify-between items-center"
+        >
+          <div>
+            <p
+              class="text-xs text-blue-100 font-medium uppercase tracking-wider"
+            >
+              Total Harga Terpilih
+            </p>
+            <h2 id="totalHargaTampil" class="text-2xl font-extrabold mt-0.5">
+              Rp 0
+            </h2>
+          </div>
+          <div
+            class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center backdrop-blur-sm"
+          >
+            <i class="fa-solid fa-wallet text-lg"></i>
+          </div>
+        </section>
+
+        <!-- Data Table Section -->
+        <section
+          class="bg-slate-50 dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm"
+        >
+          <div
+            class="p-3 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center"
+          >
+            <h3
+              class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+            >
+              Riwayat Transaksi
+            </h3>
+            <span
+              id="itemCount"
+              class="text-xs bg-slate-200 dark:bg-slate-800 px-2 py-0.5 rounded-full"
+              >0 item</span
+            >
+          </div>
+          <div class="max-h-[500px] overflow-y-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead
+                class="sticky top-0 bg-slate-100 dark:bg-slate-900 z-10 border-b border-slate-200 dark:border-slate-800"
+              >
+                <tr class="text-slate-500 dark:text-slate-400">
+                  <th class="p-3 font-semibold">Tanggal</th>
+                  <th class="p-3 font-semibold">Barang</th>
+                  <th class="p-3 font-semibold">Kategori</th>
+                  <th class="p-3 font-semibold text-right">Harga</th>
+                </tr>
+              </thead>
+              <tbody
+                id="tabelPengeluaran"
+                class="divide-y divide-slate-200 dark:divide-slate-800"
+              >
+                <tr>
+                  <td colspan="4" class="p-4 text-center text-slate-400">
+                    Belum ada data transaksi.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Firebase SDK Modular -->
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
