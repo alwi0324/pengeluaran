@@ -768,6 +768,7 @@ function getCategoryIcon(kategori) {
   if (katLower.includes("minum")) return "fa-mug-hot";
   if (katLower.includes("makan")) return "fa-bowl-rice";
   if (katLower.includes("jajan")) return "fa-burger";
+  if (katLower.includes("keluarga")) return "fa-people-group";
   if (katLower.includes("alwi")) return "fa-baby";
   if (
     katLower.includes("transport") ||
@@ -837,46 +838,21 @@ function renderTabel() {
   if (filtered.length === 0) {
     tabelPengeluaran.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-slate-400">Tidak ada data ditemukan.</td></tr>`;
   } else {
-    const groupedData = {};
-    filtered.forEach((item) => {
-      totalHarga += item.harga;
-      if (!groupedData[item.kategori]) {
-        groupedData[item.kategori] = [];
-      }
-      groupedData[item.kategori].push(item);
-    });
+    // JIKA SORT HARGA GLOBAL AKTIF (ASC / DESC)
+    if (currentSortOrder !== "default") {
+      // Urutkan seluruh data secara global berdasarkan harga
+      filtered.sort((a, b) => {
+        if (currentSortOrder === "asc") {
+          return a.harga - b.harga; // Termurah ke termahal secara global
+        } else {
+          return b.harga - a.harga; // Termahal ke termurah secara global
+        }
+      });
 
-    // 1. URUTKAN KATEGORI SECARA A-Z (Alphabetical)
-    const sortedKategoriKeys = Object.keys(groupedData).sort((a, b) =>
-      a.localeCompare(b, "id", { sensitivity: "accent" }),
-    );
-
-    // 2. Loop berdasarkan kategori yang sudah di-sort A-Z
-    sortedKategoriKeys.forEach((kategori) => {
-      const items = groupedData[kategori];
-
-      // Urutkan item di dalam kategori secara A-Z berdasarkan namaBarang
-      items.sort((a, b) =>
-        a.namaBarang.localeCompare(b.namaBarang, "id", {
-          sensitivity: "accent",
-        }),
-      );
-
-      const subTotal = items.reduce((sum, item) => sum + item.harga, 0);
-      const neon = getCategoryNeonStyle(kategori);
-      const iconClass = getCategoryIcon(kategori);
-
-      const groupHeaderTr = document.createElement("tr");
-      groupHeaderTr.innerHTML = `
-        <td colspan="4" class="px-3 pt-3 pb-1.5 bg-slate-100/60 dark:bg-slate-900/90">
-          <span class="inline-block px-3 py-1 text-[11px] font-bold rounded-lg border ${neon.badge} ${neon.glow}">
-            <i class="fa-solid ${iconClass} mr-1.5"></i> ${kategori} (${items.length} item) = ${formatHargaK(subTotal)}
-          </span>
-        </td>
-      `;
-      tabelPengeluaran.appendChild(groupHeaderTr);
-
-      items.forEach((item) => {
+      // Render langsung sebagai satu list global tanpa grup kategori jika sedang di-sort global
+      filtered.forEach((item) => {
+        totalHarga += item.harga;
+        const neon = getCategoryNeonStyle(item.kategori);
         const tr = document.createElement("tr");
         tr.className = `border-l-2 ${neon.border} hover:bg-slate-100/80 dark:hover:bg-slate-900/50 transition`;
         tr.innerHTML = `
@@ -887,7 +863,58 @@ function renderTabel() {
         `;
         tabelPengeluaran.appendChild(tr);
       });
-    });
+    } else {
+      // JIKA TIDAK ADA SORT HARGA (Kondisi Normal: Group by Kategori + A-Z)
+      const groupedData = {};
+      filtered.forEach((item) => {
+        totalHarga += item.harga;
+        if (!groupedData[item.kategori]) {
+          groupedData[item.kategori] = [];
+        }
+        groupedData[item.kategori].push(item);
+      });
+
+      const sortedKategoriKeys = Object.keys(groupedData).sort((a, b) =>
+        a.localeCompare(b, "id", { sensitivity: "accent" }),
+      );
+
+      sortedKategoriKeys.forEach((kategori) => {
+        const items = groupedData[kategori];
+
+        // Sort item di dalam kategori secara A-Z berdasarkan nama barang
+        items.sort((a, b) =>
+          a.namaBarang.localeCompare(b.namaBarang, "id", {
+            sensitivity: "accent",
+          }),
+        );
+
+        const subTotal = items.reduce((sum, item) => sum + item.harga, 0);
+        const neon = getCategoryNeonStyle(kategori);
+        const iconClass = getCategoryIcon(kategori);
+
+        const groupHeaderTr = document.createElement("tr");
+        groupHeaderTr.innerHTML = `
+          <td colspan="4" class="px-3 pt-3 pb-1.5 bg-slate-100/60 dark:bg-slate-900/90">
+            <span class="inline-block px-3 py-1 text-[11px] font-bold rounded-lg border ${neon.badge} ${neon.glow}">
+              <i class="fa-solid ${iconClass} mr-1.5"></i> ${kategori} (${items.length} item) = ${formatHargaK(subTotal)}
+            </span>
+          </td>
+        `;
+        tabelPengeluaran.appendChild(groupHeaderTr);
+
+        items.forEach((item) => {
+          const tr = document.createElement("tr");
+          tr.className = `border-l-2 ${neon.border} hover:bg-slate-100/80 dark:hover:bg-slate-900/50 transition`;
+          tr.innerHTML = `
+            <td class="p-3 text-slate-600 dark:text-slate-300">${item.tanggal}</td>
+            <td class="p-3 font-medium normal-case">${item.namaBarang.charAt(0).toUpperCase() + item.namaBarang.slice(1)}</td>
+            <td class="p-3"><span class="px-2 py-0.5 text-[10px] rounded-full border ${neon.badge}">${item.kategori}</span></td>
+            <td class="p-3 text-right font-semibold">${formatHargaK(item.harga)}</td>
+          `;
+          tabelPengeluaran.appendChild(tr);
+        });
+      });
+    }
   }
 
   totalHargaTampil.textContent = `Rp ${totalHarga.toLocaleString("id-ID")}`;
@@ -910,5 +937,20 @@ btnResetFilter.addEventListener("click", () => {
 
   closeAllDropdowns();
   updateFilterOptions();
+  renderTabel();
+});
+
+let currentSortOrder = "default"; // "default" (sesuai tanggal/default), "asc" (terendah ke tertinggi), "desc" (tertinggi ke terendah)
+btnSortHarga.addEventListener("click", () => {
+  if (currentSortOrder === "default") {
+    currentSortOrder = "asc";
+    sortIcon.className = "fa-solid fa-sort-up text-[11px] text-brand-500";
+  } else if (currentSortOrder === "asc") {
+    currentSortOrder = "desc";
+    sortIcon.className = "fa-solid fa-sort-down text-[11px] text-brand-500";
+  } else {
+    currentSortOrder = "default";
+    sortIcon.className = "fa-solid fa-sort text-[10px] text-slate-400";
+  }
   renderTabel();
 });
