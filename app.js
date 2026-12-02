@@ -690,29 +690,29 @@ filterHari.addEventListener("change", (e) => {
 function getCategoryNeonStyle(kategori) {
   const categoryStyles = {
     "Peralatan mandi": {
-      border: "border-cyan-500/60",
-      glow: "shadow-[0_0_12px_rgba(6,182,212,0.3)]",
-      badge: "bg-cyan-500/15 text-cyan-300 border-cyan-500/40",
+      border: "border-cyan-500/60 dark:border-cyan-500/60",
+      glow: "shadow-[0_0_12px_rgba(6,182,212,0.15)] dark:shadow-[0_0_12px_rgba(6,182,212,0.3)]",
+      badge: "bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/40",
     },
     "Bahan dapur": {
-      border: "border-emerald-500/60",
-      glow: "shadow-[0_0_12px_rgba(16,185,129,0.3)]",
-      badge: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
+      border: "border-emerald-500/60 dark:border-emerald-500/60",
+      glow: "shadow-[0_0_12px_rgba(16,185,129,0.15)] dark:shadow-[0_0_12px_rgba(16,185,129,0.3)]",
+      badge: "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/40",
     },
     Transportasi: {
-      border: "border-amber-500/60",
-      glow: "shadow-[0_0_12px_rgba(245,158,11,0.3)]",
-      badge: "bg-amber-500/15 text-amber-300 border-amber-500/40",
+      border: "border-amber-500/60 dark:border-amber-500/60",
+      glow: "shadow-[0_0_12px_rgba(245,158,11,0.15)] dark:shadow-[0_0_12px_rgba(245,158,11,0.3)]",
+      badge: "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40",
     },
     Laundry: {
-      border: "border-fuchsia-500/60",
-      glow: "shadow-[0_0_12px_rgba(217,70,239,0.3)]",
-      badge: "bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/40",
+      border: "border-fuchsia-500/60 dark:border-fuchsia-500/60",
+      glow: "shadow-[0_0_12px_rgba(217,70,239,0.15)] dark:shadow-[0_0_12px_rgba(217,70,239,0.3)]",
+      badge: "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300 dark:bg-fuchsia-500/15 dark:text-fuchsia-300 dark:border-fuchsia-500/40",
     },
     Lainnya: {
-      border: "border-violet-500/60",
-      glow: "shadow-[0_0_12px_rgba(139,92,246,0.3)]",
-      badge: "bg-violet-500/15 text-violet-300 border-violet-500/40",
+      border: "border-violet-500/60 dark:border-violet-500/60",
+      glow: "shadow-[0_0_12px_rgba(139,92,246,0.15)] dark:shadow-[0_0_12px_rgba(139,92,246,0.3)]",
+      badge: "bg-violet-100 text-violet-800 border-violet-300 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/40",
     },
   };
 
@@ -720,30 +720,31 @@ function getCategoryNeonStyle(kategori) {
     return categoryStyles[kategori];
   }
 
+  // Generator otomatis untuk kategori baru (dengan dukungan light & dark mode)
   let hash = 0;
   for (let i = 0; i < kategori.length; i++) {
     hash = kategori.charCodeAt(i) + ((hash << 5) - hash);
   }
   const dynamicPalettes = [
     {
-      border: "border-rose-500/60",
-      glow: "shadow-[0_0_12px_rgba(244,63,94,0.3)]",
-      badge: "bg-rose-500/15 text-rose-300 border-rose-500/40",
+      border: "border-rose-500/60 dark:border-rose-500/60",
+      glow: "shadow-[0_0_12px_rgba(244,63,94,0.15)] dark:shadow-[0_0_12px_rgba(244,63,94,0.3)]",
+      badge: "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/40",
     },
     {
-      border: "border-indigo-500/60",
-      glow: "shadow-[0_0_12px_rgba(99,102,241,0.3)]",
-      badge: "bg-indigo-500/15 text-indigo-300 border-indigo-500/40",
+      border: "border-indigo-500/60 dark:border-indigo-500/60",
+      glow: "shadow-[0_0_12px_rgba(99,102,241,0.15)] dark:shadow-[0_0_12px_rgba(99,102,241,0.3)]",
+      badge: "bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/40",
     },
     {
-      border: "border-teal-500/60",
-      glow: "shadow-[0_0_12px_rgba(20,184,166,0.3)]",
-      badge: "bg-teal-500/15 text-teal-300 border-teal-500/40",
+      border: "border-teal-500/60 dark:border-teal-500/60",
+      glow: "shadow-[0_0_12px_rgba(20,184,166,0.15)] dark:shadow-[0_0_12px_rgba(20,184,166,0.3)]",
+      badge: "bg-teal-100 text-teal-800 border-teal-300 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/40",
     },
     {
-      border: "border-pink-500/60",
-      glow: "shadow-[0_0_12px_rgba(236,72,153,0.3)]",
-      badge: "bg-pink-500/15 text-pink-300 border-pink-500/40",
+      border: "border-pink-500/60 dark:border-pink-500/60",
+      glow: "shadow-[0_0_12px_rgba(236,72,153,0.15)] dark:shadow-[0_0_12px_rgba(236,72,153,0.3)]",
+      badge: "bg-pink-100 text-pink-800 border-pink-300 dark:bg-pink-500/15 dark:text-pink-300 dark:border-pink-500/40",
     },
   ];
   return dynamicPalettes[Math.abs(hash) % dynamicPalettes.length];
