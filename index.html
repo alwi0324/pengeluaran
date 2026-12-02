@@ -388,7 +388,19 @@
                 class="sticky top-0 bg-slate-100 dark:bg-slate-900 z-10 border-b border-slate-200 dark:border-slate-800"
               >
                 <tr class="text-slate-500 dark:text-slate-400">
-                  <th class="p-3 font-semibold">Tanggal</th>
+                  <th class="p-3 font-semibold">
+                    <button
+                      type="button"
+                      id="btnSortTanggal"
+                      class="inline-flex items-center gap-1 hover:text-brand-500 transition focus:outline-none"
+                    >
+                      Tanggal
+                      <i
+                        id="sortTanggalIcon"
+                        class="fa-solid fa-sort text-[10px] text-slate-400"
+                      ></i>
+                    </button>
+                  </th>
                   <th class="p-3 font-semibold">Barang</th>
                   <th class="p-3 font-semibold">Kategori</th>
                   <th class="p-3 font-semibold text-right">
@@ -399,7 +411,7 @@
                     >
                       Harga
                       <i
-                        id="sortIcon"
+                        id="sortHargaIcon"
                         class="fa-solid fa-sort text-[10px] text-slate-400"
                       ></i>
                     </button>
