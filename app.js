@@ -692,27 +692,32 @@ function getCategoryNeonStyle(kategori) {
     "Peralatan mandi": {
       border: "border-cyan-500/60 dark:border-cyan-500/60",
       glow: "shadow-[0_0_12px_rgba(6,182,212,0.15)] dark:shadow-[0_0_12px_rgba(6,182,212,0.3)]",
-      badge: "bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/40",
+      badge:
+        "bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/40",
     },
     "Bahan dapur": {
       border: "border-emerald-500/60 dark:border-emerald-500/60",
       glow: "shadow-[0_0_12px_rgba(16,185,129,0.15)] dark:shadow-[0_0_12px_rgba(16,185,129,0.3)]",
-      badge: "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/40",
+      badge:
+        "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/40",
     },
     Transportasi: {
       border: "border-amber-500/60 dark:border-amber-500/60",
       glow: "shadow-[0_0_12px_rgba(245,158,11,0.15)] dark:shadow-[0_0_12px_rgba(245,158,11,0.3)]",
-      badge: "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40",
+      badge:
+        "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40",
     },
     Laundry: {
       border: "border-fuchsia-500/60 dark:border-fuchsia-500/60",
       glow: "shadow-[0_0_12px_rgba(217,70,239,0.15)] dark:shadow-[0_0_12px_rgba(217,70,239,0.3)]",
-      badge: "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300 dark:bg-fuchsia-500/15 dark:text-fuchsia-300 dark:border-fuchsia-500/40",
+      badge:
+        "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300 dark:bg-fuchsia-500/15 dark:text-fuchsia-300 dark:border-fuchsia-500/40",
     },
     Lainnya: {
       border: "border-violet-500/60 dark:border-violet-500/60",
       glow: "shadow-[0_0_12px_rgba(139,92,246,0.15)] dark:shadow-[0_0_12px_rgba(139,92,246,0.3)]",
-      badge: "bg-violet-100 text-violet-800 border-violet-300 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/40",
+      badge:
+        "bg-violet-100 text-violet-800 border-violet-300 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/40",
     },
   };
 
@@ -729,22 +734,26 @@ function getCategoryNeonStyle(kategori) {
     {
       border: "border-rose-500/60 dark:border-rose-500/60",
       glow: "shadow-[0_0_12px_rgba(244,63,94,0.15)] dark:shadow-[0_0_12px_rgba(244,63,94,0.3)]",
-      badge: "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/40",
+      badge:
+        "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/40",
     },
     {
       border: "border-indigo-500/60 dark:border-indigo-500/60",
       glow: "shadow-[0_0_12px_rgba(99,102,241,0.15)] dark:shadow-[0_0_12px_rgba(99,102,241,0.3)]",
-      badge: "bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/40",
+      badge:
+        "bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/40",
     },
     {
       border: "border-teal-500/60 dark:border-teal-500/60",
       glow: "shadow-[0_0_12px_rgba(20,184,166,0.15)] dark:shadow-[0_0_12px_rgba(20,184,166,0.3)]",
-      badge: "bg-teal-100 text-teal-800 border-teal-300 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/40",
+      badge:
+        "bg-teal-100 text-teal-800 border-teal-300 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/40",
     },
     {
       border: "border-pink-500/60 dark:border-pink-500/60",
       glow: "shadow-[0_0_12px_rgba(236,72,153,0.15)] dark:shadow-[0_0_12px_rgba(236,72,153,0.3)]",
-      badge: "bg-pink-100 text-pink-800 border-pink-300 dark:bg-pink-500/15 dark:text-pink-300 dark:border-pink-500/40",
+      badge:
+        "bg-pink-100 text-pink-800 border-pink-300 dark:bg-pink-500/15 dark:text-pink-300 dark:border-pink-500/40",
     },
   ];
   return dynamicPalettes[Math.abs(hash) % dynamicPalettes.length];
@@ -813,6 +822,19 @@ function getCategoryIcon(kategori) {
   return "fa-layer-group";
 }
 
+// Helper Format Tanggal ke "d/m/yy" (contoh: 2026-12-01 menjadi 1/12/26)
+function formatTanggalShort(dateStr) {
+  if (!dateStr) return "";
+  const parts = dateStr.split("-"); // Memecah format "YYYY-MM-DD"
+  if (parts.length !== 3) return dateStr;
+
+  const year = parts[0].slice(-2); // Mengambil 2 digit terakhir tahun (misal: "26")
+  const month = parseInt(parts[1], 10); // Menghilangkan angka 0 di depan bulan (misal: "12" atau "1")
+  const day = parseInt(parts[2], 10); // Menghilangkan angka 0 di depan hari (misal: "1")
+
+  return `${day}/${month}/${year}`;
+}
+
 // Render Tabel: Group by Kategori (Sorted A-Z Nama Kategori) + Sort A-Z Nama Barang + Dinamis Ikon
 function renderTabel() {
   const fPekan = filterPekan.value;
@@ -857,7 +879,7 @@ function renderTabel() {
         const tr = document.createElement("tr");
         tr.className = `border-l-2 ${neon.border} hover:bg-slate-100/80 dark:hover:bg-slate-900/50 transition`;
         tr.innerHTML = `
-          <td class="p-3 text-slate-600 dark:text-slate-300">${item.tanggal}</td>
+          <td class="p-3 text-slate-600 dark:text-slate-300">${formatTanggalShort(item.tanggal)}</td>
           <td class="p-3 font-medium normal-case">${item.namaBarang.charAt(0).toUpperCase() + item.namaBarang.slice(1)}</td>
           <td class="p-3"><span class="px-2 py-0.5 text-[10px] rounded-full border ${neon.badge}">${item.kategori}</span></td>
           <td class="p-3 text-right font-semibold">${formatHargaK(item.harga)}</td>
@@ -907,7 +929,7 @@ function renderTabel() {
           const tr = document.createElement("tr");
           tr.className = `border-l-2 ${neon.border} hover:bg-slate-100/80 dark:hover:bg-slate-900/50 transition`;
           tr.innerHTML = `
-            <td class="p-3 text-slate-600 dark:text-slate-300">${item.tanggal}</td>
+            <td class="p-3 text-slate-600 dark:text-slate-300">${formatTanggalShort(item.tanggal)}</td>
             <td class="p-3 font-medium normal-case">${item.namaBarang.charAt(0).toUpperCase() + item.namaBarang.slice(1)}</td>
             <td class="p-3"><span class="px-2 py-0.5 text-[10px] rounded-full border ${neon.badge}">${item.kategori}</span></td>
             <td class="p-3 text-right font-semibold">${formatHargaK(item.harga)}</td>
