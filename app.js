@@ -861,18 +861,28 @@ function renderTabel() {
   if (filtered.length === 0) {
     tabelPengeluaran.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-slate-400">Tidak ada data ditemukan.</td></tr>`;
   } else {
-    // JIKA SORT HARGA GLOBAL AKTIF (ASC / DESC)
-    if (currentSortOrder !== "default") {
-      // Urutkan seluruh data secara global berdasarkan harga
+    // 1. JIKA ADA SORT GLOBAL AKTIF (TANGGAL ATAU HARGA)
+    if (currentSortType !== "default" && currentSortOrder !== "default") {
       filtered.sort((a, b) => {
-        if (currentSortOrder === "asc") {
-          return a.harga - b.harga; // Termurah ke termahal secara global
-        } else {
-          return b.harga - a.harga; // Termahal ke termurah secara global
+        if (currentSortType === "tanggal") {
+          // Sort Tanggal (Format string YYYY-MM-DD bisa langsung dibandingkan secara alfabetis/waktu)
+          if (currentSortOrder === "asc") {
+            return a.tanggal.localeCompare(b.tanggal); // Terlama ke terbaru
+          } else {
+            return b.tanggal.localeCompare(a.tanggal); // Terbaru ke terlama
+          }
+        } else if (currentSortType === "harga") {
+          // Sort Harga
+          if (currentSortOrder === "asc") {
+            return a.harga - b.harga; // Termurah ke termahal
+          } else {
+            return b.harga - a.harga; // Termahal ke termurah
+          }
         }
+        return 0;
       });
 
-      // Render langsung sebagai satu list global tanpa grup kategori jika sedang di-sort global
+      // Render sebagai list global tanpa grup kategori
       filtered.forEach((item) => {
         totalHarga += item.harga;
         const neon = getCategoryNeonStyle(item.kategori);
@@ -887,7 +897,7 @@ function renderTabel() {
         tabelPengeluaran.appendChild(tr);
       });
     } else {
-      // JIKA TIDAK ADA SORT HARGA (Kondisi Normal: Group by Kategori + A-Z)
+      // 2. KONDISI NORMAL (Group by Kategori + Sort A-Z Kategori & Barang)
       const groupedData = {};
       filtered.forEach((item) => {
         totalHarga += item.harga;
@@ -958,22 +968,57 @@ btnResetFilter.addEventListener("click", () => {
   selectedBarangFilterText.textContent = "Semua Barang";
   selectedBarangFilterText.classList.add("text-slate-400");
 
+  // Reset status sort global
+  currentSortType = "default";
+  currentSortOrder = "default";
+  sortTanggalIcon.className = "fa-solid fa-sort text-[10px] text-slate-400";
+  sortHargaIcon.className = "fa-solid fa-sort text-[10px] text-slate-400";
+
   closeAllDropdowns();
   updateFilterOptions();
   renderTabel();
 });
 
 let currentSortOrder = "default"; // "default" (sesuai tanggal/default), "asc" (terendah ke tertinggi), "desc" (tertinggi ke terendah)
-btnSortHarga.addEventListener("click", () => {
-  if (currentSortOrder === "default") {
-    currentSortOrder = "asc";
-    sortIcon.className = "fa-solid fa-sort-up text-[11px] text-brand-500";
-  } else if (currentSortOrder === "asc") {
-    currentSortOrder = "desc";
-    sortIcon.className = "fa-solid fa-sort-down text-[11px] text-brand-500";
+let currentSortType = "default";
+btnSortTanggal.addEventListener("click", () => {
+  // Reset ikon harga
+  sortHargaIcon.className = "fa-solid fa-sort text-[10px] text-slate-400";
+
+  if (currentSortType !== "tanggal" || currentSortOrder === "default") {
+    currentSortType = "tanggal";
+    currentSortOrder = "desc"; // Default klik pertama: Terbaru ke terlama
+    sortTanggalIcon.className =
+      "fa-solid fa-sort-down text-[11px] text-brand-500";
+  } else if (currentSortOrder === "desc") {
+    currentSortOrder = "asc"; // Klik kedua: Terlama ke terbaru
+    sortTanggalIcon.className =
+      "fa-solid fa-sort-up text-[11px] text-brand-500";
   } else {
+    currentSortType = "default";
     currentSortOrder = "default";
-    sortIcon.className = "fa-solid fa-sort text-[10px] text-slate-400";
+    sortTanggalIcon.className = "fa-solid fa-sort text-[10px] text-slate-400";
+  }
+  renderTabel();
+});
+
+// Event Listener Sort Harga (Global)
+btnSortHarga.addEventListener("click", () => {
+  // Reset ikon tanggal
+  sortTanggalIcon.className = "fa-solid fa-sort text-[10px] text-slate-400";
+
+  if (currentSortType !== "harga" || currentSortOrder === "default") {
+    currentSortType = "harga";
+    currentSortOrder = "asc"; // Default klik pertama: Termurah ke termahal
+    sortHargaIcon.className = "fa-solid fa-sort-up text-[11px] text-brand-500";
+  } else if (currentSortOrder === "asc") {
+    currentSortOrder = "desc"; // Klik kedua: Termahal ke termurah
+    sortHargaIcon.className =
+      "fa-solid fa-sort-down text-[11px] text-brand-500";
+  } else {
+    currentSortType = "default";
+    currentSortOrder = "default";
+    sortHargaIcon.className = "fa-solid fa-sort text-[10px] text-slate-400";
   }
   renderTabel();
 });
