@@ -761,11 +761,14 @@ function getCategoryIcon(kategori) {
     return "fa-bath";
   if (
     katLower.includes("dapur") ||
-    katLower.includes("makan") ||
     katLower.includes("konsumsi") ||
     katLower.includes("sembako")
   )
     return "fa-utensils";
+  if (katLower.includes("minum")) return "fa-mug-hot";
+  if (katLower.includes("makan")) return "fa-bowl-rice";
+  if (katLower.includes("jajan")) return "fa-burger";
+  if (katLower.includes("alwi")) return "fa-baby";
   if (
     katLower.includes("transport") ||
     katLower.includes("bensin") ||
