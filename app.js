@@ -871,8 +871,26 @@ function renderExpenseChart() {
     const labels = Object.keys(categoryTotals);
     const dataValues = Object.values(categoryTotals);
     const backgroundColors = [
-      "#06b6d4", "#10b981", "#f59e0b", "#d946ef",
-      "#8b5cf6", "#f43f5e", "#6366f1", "#14b8a6",
+      "#3b82f6", // 1. Biru Terang (Blue)
+      "#ef4444", // 2. Merah Menyala (Red)
+      "#10b981", // 3. Hijau Emerald (Emerald)
+      "#f59e0b", // 4. Kuning Amber/Oranye (Amber)
+      "#8b5cf6", // 5. Ungu Violet (Violet)
+      "#ec4899", // 6. Pink Magenta (Pink)
+      "#06b6d4", // 7. Cyan Terang (Cyan)
+      "#84cc16", // 8. Hijau Lime (Lime)
+      "#f97316", // 9. Oranye Tua (Orange)
+      "#6366f1", // 10. Biru Indigo (Indigo)
+      "#14b8a6", // 11. Toska (Teal)
+      "#d946ef", // 12. Ungu Fuchsia (Fuchsia)
+      "#eab308", // 13. Kuning Emas (Yellow)
+      "#a855f7", // 14. Ungu Terang (Purple)
+      "#22c55e", // 15. Hijau Daun (Green)
+      "#f43f5e", // 16. Merah Rose (Rose)
+      "#0ea5e9", // 17. Biru Langit (Sky)
+      "#843dff", // 18. Ungu Gelap / Electric Indigo (Deep Purple)
+      "#134e4a", // 19. Hijau Botol Gelap (Dark Teal)
+      "#fb7185"  // 20. Pink Pastel Cerah (Light Rose)
     ];
 
     myExpenseChart = new Chart(ctx, {
