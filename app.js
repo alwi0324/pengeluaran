@@ -1404,9 +1404,20 @@ function setupTableClickHandlers() {
 }
 
 async function hapusTransaksi(id) {
+  const item = listTransaksi.find((t) => t.id === id);
+  if (!item) return;
+
   const confirmHapus = await Swal.fire({
     title: "Hapus Transaksi?",
-    text: "Data yang dihapus tidak dapat dikembalikan!",
+    html: `
+      <div class="text-left text-xs space-y-1.5 my-3 p-3 bg-slate-100 dark:bg-slate-800/80 rounded-xl text-slate-600 dark:text-slate-300">
+        <p><b>Tanggal:</b> ${item.tanggal}</p>
+        <p><b>Nama Barang:</b> <span class="capitalize">${item.namaBarang}</span></p>
+        <p><b>Kategori:</b> ${item.kategori}</p>
+        <p><b>Harga:</b> Rp ${item.harga.toLocaleString("id-ID")}</p>
+      </div>
+      <p class="text-xs text-slate-500">Data yang dihapus tidak dapat dikembalikan!</p>
+    `,
     icon: "warning",
     showCancelButton: true,
     confirmButtonText: "Ya, Hapus",
@@ -1429,6 +1440,7 @@ async function hapusTransaksi(id) {
         customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
       });
       
+      loadDataFromFirestore();
     } catch (error) {
       console.error("Gagal menghapus:", error);
       Swal.fire("Gagal", "Terjadi kesalahan saat menghapus data.", "error");
@@ -1437,25 +1449,62 @@ async function hapusTransaksi(id) {
 }
 
 async function bukaFormEdit(item) {
+  const now = new Date();
+  const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
   const { value: formValues } = await Swal.fire({
     title: "Edit Transaksi",
     html: `
       <div class="text-left space-y-3 text-xs">
+        <!-- Tanggal -->
         <div>
           <label class="block font-medium mb-1 text-slate-500 dark:text-slate-400">Tanggal</label>
-          <input type="date" id="swalEditTanggal" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100" value="${item.tanggal}">
+          <input type="date" id="swalEditTanggal" max="${todayLocal}" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500" value="${item.tanggal}">
         </div>
-        <div>
+
+        <!-- Nama Barang dengan Dropdown & Pencarian -->
+        <div class="relative">
           <label class="block font-medium mb-1 text-slate-500 dark:text-slate-400">Nama Barang</label>
-          <input type="text" id="swalEditBarang" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100" value="${item.namaBarang}">
+          <div id="swalDropdownTrigger" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs flex justify-between items-center cursor-pointer select-none">
+            <span id="swalSelectedBarang" class="capitalize font-medium text-slate-800 dark:text-slate-100">${item.namaBarang}</span>
+            <i id="swalChevronBarang" class="fa-solid fa-chevron-down text-[10px] text-slate-400 transition-transform duration-200"></i>
+          </div>
+          <input type="hidden" id="swalEditBarang" value="${item.namaBarang}">
+          
+          <div id="swalDropdownPanel" class="hidden absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-50 p-2 space-y-2 backdrop-blur-md">
+            <div class="relative px-1 pt-1">
+              <i class="fa-solid fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400"></i>
+              <input type="text" id="swalSearchBarang" placeholder="Cari atau ketik barang baru..." class="w-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 rounded-xl pl-9 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 text-slate-800 dark:text-slate-100">
+            </div>
+            <div id="swalBarangListContainer" class="max-h-40 overflow-y-auto space-y-1 py-1 px-1 text-left"></div>
+          </div>
         </div>
-        <div>
+
+        <!-- Kategori dengan Dropdown & Pencarian -->
+        <div class="relative">
           <label class="block font-medium mb-1 text-slate-500 dark:text-slate-400">Kategori</label>
-          <input type="text" id="swalEditKategori" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100" value="${item.kategori}">
+          <div id="swalKatTrigger" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs flex justify-between items-center cursor-pointer select-none">
+            <span id="swalSelectedKat" class="font-medium text-slate-800 dark:text-slate-100">${item.kategori}</span>
+            <i id="swalChevronKat" class="fa-solid fa-chevron-down text-[10px] text-slate-400 transition-transform duration-200"></i>
+          </div>
+          <input type="hidden" id="swalEditKategori" value="${item.kategori}">
+
+          <div id="swalKatPanel" class="hidden absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-50 p-2 space-y-2 backdrop-blur-md">
+            <div class="relative px-1 pt-1">
+              <i class="fa-solid fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400"></i>
+              <input type="text" id="swalSearchKat" placeholder="Cari kategori..." class="w-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 rounded-xl pl-9 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 text-slate-800 dark:text-slate-100">
+            </div>
+            <div id="swalKatListContainer" class="max-h-40 overflow-y-auto space-y-1 py-1 px-1 text-left"></div>
+          </div>
         </div>
+
+        <!-- Harga dengan Tombol 000 -->
         <div>
           <label class="block font-medium mb-1 text-slate-500 dark:text-slate-400">Harga (Rp)</label>
-          <input type="number" id="swalEditHarga" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100" value="${item.harga}">
+          <div class="flex gap-2">
+            <input type="number" id="swalEditHarga" min="0" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500" value="${item.harga}">
+            <button type="button" id="swalBtnThousand" class="bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 font-bold px-3.5 rounded-xl text-xs transition active:scale-95 text-slate-700 dark:text-slate-200">000</button>
+          </div>
         </div>
       </div>
     `,
@@ -1466,6 +1515,136 @@ async function bukaFormEdit(item) {
     confirmButtonColor: "#3b82f6",
     cancelButtonColor: "#64748b",
     customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+    didOpen: () => {
+      // Logic Dropdown Barang di dalam Modal SweetAlert2
+      const trigBarang = document.getElementById("swalDropdownTrigger");
+      const panelBarang = document.getElementById("swalDropdownPanel");
+      const chevBarang = document.getElementById("swalChevronBarang");
+      const inpBarang = document.getElementById("swalEditBarang");
+      const txtBarang = document.getElementById("swalSelectedBarang");
+      const searchB = document.getElementById("swalSearchBarang");
+      const listContB = document.getElementById("swalBarangListContainer");
+
+      // Logic Dropdown Kategori di dalam Modal SweetAlert2
+      const trigKat = document.getElementById("swalKatTrigger");
+      const panelKat = document.getElementById("swalKatPanel");
+      const chevKat = document.getElementById("swalChevronKat");
+      const inpKat = document.getElementById("swalEditKategori");
+      const txtKat = document.getElementById("swalSelectedKat");
+      const searchK = document.getElementById("swalSearchKat");
+      const listContK = document.getElementById("swalKatListContainer");
+
+      // Tombol 000
+      const btn000 = document.getElementById("swalBtnThousand");
+      const inputHrg = document.getElementById("swalEditHarga");
+
+      btn000.addEventListener("click", () => {
+        let val = parseInt(inputHrg.value) || 0;
+        inputHrg.value = val === 0 ? 1000 : val * 1000;
+      });
+
+      function renderSwalBarang(filter = "") {
+        listContB.innerHTML = "";
+        const fLower = filter.toLowerCase();
+        let hasRes = false;
+
+        for (const [kat, barangs] of Object.entries(masterBarang)) {
+          barangs.forEach((b) => {
+            if (b.toLowerCase().includes(fLower)) {
+              hasRes = true;
+              const div = document.createElement("div");
+              div.className = "px-3 py-1.5 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex justify-between items-center transition text-slate-700 dark:text-slate-200";
+              div.innerHTML = `<span class="capitalize font-medium">${b}</span><span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400">${kat}</span>`;
+              div.addEventListener("click", () => {
+                inpBarang.value = b;
+                txtBarang.textContent = b;
+                panelBarang.classList.add("hidden");
+                chevBarang.classList.remove("rotate-180");
+              });
+              listContB.appendChild(div);
+            }
+          });
+        }
+
+        if (filter !== "") {
+          const manualDiv = document.createElement("div");
+          manualDiv.className = "px-3 py-2 text-xs rounded-xl bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 cursor-pointer flex items-center justify-between font-medium border border-brand-200 dark:border-brand-900";
+          manualDiv.innerHTML = `<span>Tambah "${filter}"</span><i class="fa-solid fa-plus"></i>`;
+          manualDiv.addEventListener("click", () => {
+            inpBarang.value = filter;
+            txtBarang.textContent = filter;
+            panelBarang.classList.add("hidden");
+            chevBarang.classList.remove("rotate-180");
+          });
+          listContB.prepend(manualDiv);
+        }
+      }
+
+      function renderSwalKat(filter = "") {
+        listContK.innerHTML = "";
+        const fLower = filter.toLowerCase();
+        let hasRes = false;
+
+        daftarKategori.forEach((k) => {
+          if (k.toLowerCase().includes(fLower)) {
+            hasRes = true;
+            const div = document.createElement("div");
+            div.className = "px-3 py-1.5 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer font-medium text-slate-700 dark:text-slate-200 transition";
+            div.textContent = k;
+            div.addEventListener("click", () => {
+              inpKat.value = k;
+              txtKat.textContent = k;
+              panelKat.classList.add("hidden");
+              chevKat.classList.remove("rotate-180");
+            });
+            listContK.appendChild(div);
+          }
+        });
+
+        if (filter !== "") {
+          const manualDiv = document.createElement("div");
+          manualDiv.className = "px-3 py-2 text-xs rounded-xl bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 cursor-pointer flex items-center justify-between font-medium border border-brand-200 dark:border-brand-900";
+          manualDiv.innerHTML = `<span>Tambah "${filter}"</span><i class="fa-solid fa-plus"></i>`;
+          manualDiv.addEventListener("click", () => {
+            if (!daftarKategori.includes(filter)) daftarKategori.push(filter);
+            inpKat.value = filter;
+            txtKat.textContent = filter;
+            panelKat.classList.add("hidden");
+            chevKat.classList.remove("rotate-180");
+          });
+          listContK.prepend(manualDiv);
+        }
+      }
+
+      trigBarang.addEventListener("click", (e) => {
+        e.stopPropagation();
+        panelKat.classList.add("hidden");
+        const isOpen = !panelBarang.classList.contains("hidden");
+        panelBarang.classList.toggle("hidden", isOpen);
+        chevBarang.classList.toggle("rotate-180", !isOpen);
+        if (!isOpen) { searchB.value = ""; renderSwalBarang(""); searchB.focus(); }
+      });
+
+      searchB.addEventListener("input", (e) => renderSwalBarang(e.target.value.trim()));
+
+      trigKat.addEventListener("click", (e) => {
+        e.stopPropagation();
+        panelBarang.classList.add("hidden");
+        const isOpen = !panelKat.classList.contains("hidden");
+        panelKat.classList.toggle("hidden", isOpen);
+        chevKat.classList.toggle("rotate-180", !isOpen);
+        if (!isOpen) { searchK.value = ""; renderSwalKat(""); searchK.focus(); }
+      });
+
+      searchK.addEventListener("input", (e) => renderSwalKat(e.target.value.trim()));
+
+      document.addEventListener("click", () => {
+        panelBarang.classList.add("hidden");
+        panelKat.classList.add("hidden");
+        chevBarang.classList.remove("rotate-180");
+        chevKat.classList.remove("rotate-180");
+      });
+    },
     preConfirm: () => {
       return {
         tanggal: document.getElementById("swalEditTanggal").value,
@@ -1483,7 +1662,6 @@ async function bukaFormEdit(item) {
     }
 
     try {
-      // Update data di Firestore secara real-time
       await updateDoc(doc(db, "pengeluaran", item.id), {
         tanggal: formValues.tanggal,
         namaBarang: formValues.namaBarang,
@@ -1499,6 +1677,8 @@ async function bukaFormEdit(item) {
         showConfirmButton: false,
         customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
       });
+
+      loadDataFromFirestore();
     } catch (error) {
       console.error("Gagal memperbarui:", error);
       Swal.fire("Gagal", "Terjadi kesalahan saat menyimpan perubahan.", "error");
