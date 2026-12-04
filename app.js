@@ -686,7 +686,8 @@ function updateFilterBarangList(rawFilter = "") {
 filterPekan.addEventListener("change", (e) => {
   const pekanVal = e.target.value;
   const currentMonth = new Date().toISOString().slice(0, 7);
-  const todayStr = new Date().toISOString().split("T")[0];
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
   if (pekanVal) {
     filterHari.value = "";
@@ -1217,6 +1218,7 @@ function renderTabel() {
         totalHarga += item.harga;
         const neon = getCategoryNeonStyle(item.kategori);
         const tr = document.createElement("tr");
+        tr.setAttribute("data-id", item.id);
         tr.className = `border-l-2 ${neon.border} hover:bg-slate-100/80 dark:hover:bg-slate-900/50 transition`;
         tr.innerHTML = `
           <td class="p-3 text-slate-600 dark:text-slate-300">${formatTanggalShort(item.tanggal)}</td>
@@ -1267,6 +1269,7 @@ function renderTabel() {
 
         items.forEach((item) => {
           const tr = document.createElement("tr");
+          tr.setAttribute("data-id", item.id);
           tr.className = `border-l-2 ${neon.border} hover:bg-slate-100/80 dark:hover:bg-slate-900/50 transition`;
           tr.innerHTML = `
             <td class="p-3 text-slate-600 dark:text-slate-300">${formatTanggalShort(item.tanggal)}</td>
@@ -1415,7 +1418,7 @@ async function hapusTransaksi(id) {
 
   if (confirmHapus.isConfirmed) {
     try {
-      await db.collection("pengeluaran").doc(id).delete();
+      await deleteDoc(doc(db, "pengeluaran", id));
       
       Swal.fire({
         icon: "success",
@@ -1481,7 +1484,7 @@ async function bukaFormEdit(item) {
 
     try {
       // Update data di Firestore secara real-time
-      await db.collection("pengeluaran").doc(item.id).update({
+      await updateDoc(doc(db, "pengeluaran", item.id), {
         tanggal: formValues.tanggal,
         namaBarang: formValues.namaBarang,
         kategori: formValues.kategori,
