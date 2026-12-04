@@ -5,6 +5,9 @@ import {
   collection,
   addDoc,
   getDocs,
+  doc,
+  updateDoc,
+  deleteDoc,
   query,
   orderBy,
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
@@ -1279,6 +1282,8 @@ function renderTabel() {
 
   totalHargaTampil.textContent = `Rp ${totalHarga.toLocaleString("id-ID")}`;
   itemCount.textContent = `${filtered.length} item`;
+  
+  setupTableClickHandlers();
 }
 
 btnResetFilter.addEventListener("click", () => {
@@ -1349,3 +1354,151 @@ btnSortHarga.addEventListener("click", () => {
   }
   renderTabel();
 });
+
+// Fungsi untuk menangani klik pada baris tabel (Edit / Hapus)
+function setupTableClickHandlers() {
+  const tableRows = document.querySelectorAll("#tabelPengeluaran tr[data-id]");
+  
+  tableRows.forEach((row) => {
+    row.addEventListener("click", () => {
+      const id = row.getAttribute("data-id");
+      const item = listTransaksi.find((t) => t.id === id);
+      if (!item) return;
+
+      // Munculkan pilihan Mengedit atau Menghapus menggunakan SweetAlert2
+      Swal.fire({
+        title: "Kelola Transaksi",
+        html: `
+          <div class="text-left text-xs space-y-1 mb-2 text-slate-600 dark:text-slate-300">
+            <p><b>Barang:</b> ${item.namaBarang}</p>
+            <p><b>Kategori:</b> ${item.kategori}</p>
+            <p><b>Harga:</b> Rp ${item.harga.toLocaleString("id-ID")}</p>
+            <p><b>Tanggal:</b> ${item.tanggal}</p>
+          </div>
+        `,
+        showDenyButton: true,
+        showCancelButton: true,
+        confirmButtonText: '<i class="fa-solid fa-pen-to-square"></i> Edit',
+        denyButtonText: '<i class="fa-solid fa-trash"></i> Hapus',
+        cancelButtonText: "Batal",
+        confirmButtonColor: "#3b82f6",
+        denyButtonColor: "#ef4444",
+        cancelButtonColor: "#64748b",
+        customClass: {
+          popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100",
+        },
+      }).then((result) => {
+        if (result.isConfirmed) {
+          // Trigger Edit Data
+          bukaFormEdit(item);
+        } else if (result.isDenied) {
+          // Trigger Hapus Data dari Firestore
+          hapusTransaksi(item.id);
+        }
+      });
+    });
+  });
+}
+
+async function hapusTransaksi(id) {
+  const confirmHapus = await Swal.fire({
+    title: "Hapus Transaksi?",
+    text: "Data yang dihapus tidak dapat dikembalikan!",
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonText: "Ya, Hapus",
+    cancelButtonText: "Batal",
+    confirmButtonColor: "#ef4444",
+    cancelButtonColor: "#64748b",
+    customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+  });
+
+  if (confirmHapus.isConfirmed) {
+    try {
+      await db.collection("pengeluaran").doc(id).delete();
+      
+      Swal.fire({
+        icon: "success",
+        title: "Terhapus!",
+        text: "Transaksi berhasil dihapus.",
+        timer: 1500,
+        showConfirmButton: false,
+        customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+      });
+      
+    } catch (error) {
+      console.error("Gagal menghapus:", error);
+      Swal.fire("Gagal", "Terjadi kesalahan saat menghapus data.", "error");
+    }
+  }
+}
+
+async function bukaFormEdit(item) {
+  const { value: formValues } = await Swal.fire({
+    title: "Edit Transaksi",
+    html: `
+      <div class="text-left space-y-3 text-xs">
+        <div>
+          <label class="block font-medium mb-1 text-slate-500 dark:text-slate-400">Tanggal</label>
+          <input type="date" id="swalEditTanggal" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100" value="${item.tanggal}">
+        </div>
+        <div>
+          <label class="block font-medium mb-1 text-slate-500 dark:text-slate-400">Nama Barang</label>
+          <input type="text" id="swalEditBarang" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100" value="${item.namaBarang}">
+        </div>
+        <div>
+          <label class="block font-medium mb-1 text-slate-500 dark:text-slate-400">Kategori</label>
+          <input type="text" id="swalEditKategori" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100" value="${item.kategori}">
+        </div>
+        <div>
+          <label class="block font-medium mb-1 text-slate-500 dark:text-slate-400">Harga (Rp)</label>
+          <input type="number" id="swalEditHarga" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100" value="${item.harga}">
+        </div>
+      </div>
+    `,
+    focusConfirm: false,
+    showCancelButton: true,
+    confirmButtonText: "Simpan Perubahan",
+    cancelButtonText: "Batal",
+    confirmButtonColor: "#3b82f6",
+    cancelButtonColor: "#64748b",
+    customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+    preConfirm: () => {
+      return {
+        tanggal: document.getElementById("swalEditTanggal").value,
+        namaBarang: document.getElementById("swalEditBarang").value.trim(),
+        kategori: document.getElementById("swalEditKategori").value.trim(),
+        harga: parseFloat(document.getElementById("swalEditHarga").value) || 0,
+      };
+    },
+  });
+
+  if (formValues) {
+    if (!formValues.namaBarang || !formValues.kategori || formValues.harga <= 0) {
+      Swal.fire("Peringatan", "Semua kolom harus diisi dengan benar!", "warning");
+      return;
+    }
+
+    try {
+      // Update data di Firestore secara real-time
+      await db.collection("pengeluaran").doc(item.id).update({
+        tanggal: formValues.tanggal,
+        namaBarang: formValues.namaBarang,
+        kategori: formValues.kategori,
+        harga: formValues.harga,
+      });
+
+      Swal.fire({
+        icon: "success",
+        title: "Berhasil!",
+        text: "Perubahan transaksi disimpan.",
+        timer: 1500,
+        showConfirmButton: false,
+        customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+      });
+    } catch (error) {
+      console.error("Gagal memperbarui:", error);
+      Swal.fire("Gagal", "Terjadi kesalahan saat menyimpan perubahan.", "error");
+    }
+  }
+}
