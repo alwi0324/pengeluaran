@@ -1166,7 +1166,15 @@ function formatTanggalShort(dateStr) {
   return `${day}/${month}/${year}`;
 }
 
-// Render Tabel: Group by Kategori (Sorted A-Z Nama Kategori) + Sort A-Z Nama Barang + Dinamis Ikon
+// Helper Format Tanggal untuk Header Grup (contoh: Kamis, 3 Desember 2026)
+function formatTanggalReadable(dateStr) {
+  if (!dateStr) return "";
+  const options = { weekday: "long", year: "numeric", month: "long", day: "numeric" };
+  const dateObj = new Date(dateStr);
+  return dateObj.toLocaleDateString("id-ID", options);
+}
+
+// Render Tabel: Group by Tanggal (Descending / Terbaru di Atas) lalu Kategori & Barang A-Z
 function renderTabel() {
   const fPekan = filterPekan.value;
   const fHari = filterHari.value;
@@ -1192,34 +1200,31 @@ function renderTabel() {
   if (filtered.length === 0) {
     tabelPengeluaran.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-slate-400">Tidak ada data ditemukan.</td></tr>`;
   } else {
-    // 1. JIKA ADA SORT GLOBAL AKTIF (TANGGAL ATAU HARGA)
+    // 1. JIKA ADA SORT GLOBAL AKTIF (KLIK HEADER TANGGAL ATAU HARGA)
     if (currentSortType !== "default" && currentSortOrder !== "default") {
       filtered.sort((a, b) => {
         if (currentSortType === "tanggal") {
-          // Sort Tanggal (Format string YYYY-MM-DD bisa langsung dibandingkan secara alfabetis/waktu)
           if (currentSortOrder === "asc") {
-            return a.tanggal.localeCompare(b.tanggal); // Terlama ke terbaru
+            return a.tanggal.localeCompare(b.tanggal);
           } else {
-            return b.tanggal.localeCompare(a.tanggal); // Terbaru ke terlama
+            return b.tanggal.localeCompare(a.tanggal);
           }
         } else if (currentSortType === "harga") {
-          // Sort Harga
           if (currentSortOrder === "asc") {
-            return a.harga - b.harga; // Termurah ke termahal
+            return a.harga - b.harga;
           } else {
-            return b.harga - a.harga; // Termahal ke termurah
+            return b.harga - a.harga;
           }
         }
         return 0;
       });
 
-      // Render sebagai list global tanpa grup kategori
       filtered.forEach((item) => {
         totalHarga += item.harga;
         const neon = getCategoryNeonStyle(item.kategori);
         const tr = document.createElement("tr");
         tr.setAttribute("data-id", item.id);
-        tr.className = `border-l-2 ${neon.border} hover:bg-slate-100/80 dark:hover:bg-slate-900/50 transition`;
+        tr.className = `border-l-2 ${neon.border} hover:bg-slate-100/80 dark:hover:bg-slate-900/50 transition cursor-pointer`;
         tr.innerHTML = `
           <td class="p-3 text-slate-600 dark:text-slate-300">${formatTanggalShort(item.tanggal)}</td>
           <td class="p-3 font-medium normal-case">${item.namaBarang.charAt(0).toUpperCase() + item.namaBarang.slice(1)}</td>
@@ -1229,55 +1234,66 @@ function renderTabel() {
         tabelPengeluaran.appendChild(tr);
       });
     } else {
-      // 2. KONDISI NORMAL (Group by Kategori + Sort A-Z Kategori & Barang)
-      const groupedData = {};
+      // 2. KONDISI DEFAULT (Group by Tanggal Descending -> Kategori -> Barang A-Z)
+      const groupedByDate = {};
       filtered.forEach((item) => {
         totalHarga += item.harga;
-        if (!groupedData[item.kategori]) {
-          groupedData[item.kategori] = [];
+        if (!groupedByDate[item.tanggal]) {
+          groupedByDate[item.tanggal] = [];
         }
-        groupedData[item.kategori].push(item);
+        groupedByDate[item.tanggal].push(item);
       });
 
-      const sortedKategoriKeys = Object.keys(groupedData).sort((a, b) =>
-        a.localeCompare(b, "id", { sensitivity: "accent" }),
-      );
+      // Urutkan tanggal secara descending (terbaru ke terlama)
+      const sortedDates = Object.keys(groupedByDate).sort((a, b) => b.localeCompare(a));
 
-      sortedKategoriKeys.forEach((kategori) => {
-        const items = groupedData[kategori];
+      sortedDates.forEach((tanggal) => {
+        const dateItems = groupedByDate[tanggal];
+        const dateSubTotal = dateItems.reduce((sum, item) => sum + item.harga, 0);
 
-        // Sort item di dalam kategori secara A-Z berdasarkan nama barang
-        items.sort((a, b) =>
-          a.namaBarang.localeCompare(b.namaBarang, "id", {
-            sensitivity: "accent",
-          }),
-        );
-
-        const subTotal = items.reduce((sum, item) => sum + item.harga, 0);
-        const neon = getCategoryNeonStyle(kategori);
-        const iconClass = getCategoryIcon(kategori);
-
-        const groupHeaderTr = document.createElement("tr");
-        groupHeaderTr.innerHTML = `
-          <td colspan="4" class="px-3 pt-3 pb-1.5 bg-slate-100/60 dark:bg-slate-900/90">
-            <span class="inline-block px-3 py-1 text-[11px] font-bold rounded-lg border ${neon.badge} ${neon.glow}">
-              <i class="fa-solid ${iconClass} mr-1.5"></i> ${kategori} (${items.length} item) = ${formatHargaK(subTotal)}
-            </span>
+        // Buat Header Tanggal
+        const dateHeaderTr = document.createElement("tr");
+        dateHeaderTr.innerHTML = `
+          <td colspan="4" class="px-3 pt-3 pb-1.5 bg-slate-200/80 dark:bg-slate-800/90 font-bold text-xs text-slate-700 dark:text-slate-200">
+            <i class="fa-regular fa-calendar-days mr-1.5 text-brand-500"></i> ${formatTanggalReadable(tanggal)} (${dateItems.length} item) = ${formatHargaK(dateSubTotal)}
           </td>
         `;
-        tabelPengeluaran.appendChild(groupHeaderTr);
+        tabelPengeluaran.appendChild(dateHeaderTr);
 
-        items.forEach((item) => {
-          const tr = document.createElement("tr");
-          tr.setAttribute("data-id", item.id);
-          tr.className = `border-l-2 ${neon.border} hover:bg-slate-100/80 dark:hover:bg-slate-900/50 transition`;
-          tr.innerHTML = `
-            <td class="p-3 text-slate-600 dark:text-slate-300">${formatTanggalShort(item.tanggal)}</td>
-            <td class="p-3 font-medium normal-case">${item.namaBarang.charAt(0).toUpperCase() + item.namaBarang.slice(1)}</td>
-            <td class="p-3"><span class="px-2 py-0.5 text-[10px] rounded-full border ${neon.badge}">${item.kategori}</span></td>
-            <td class="p-3 text-right font-semibold">${formatHargaK(item.harga)}</td>
-          `;
-          tabelPengeluaran.appendChild(tr);
+        // Sub-group berdasarkan kategori di dalam tanggal tersebut
+        const groupedByKat = {};
+        dateItems.forEach((item) => {
+          if (!groupedByKat[item.kategori]) {
+            groupedByKat[item.kategori] = [];
+          }
+          groupedByKat[item.kategori].push(item);
+        });
+
+        const sortedKategoriKeys = Object.keys(groupedByKat).sort((a, b) =>
+          a.localeCompare(b, "id", { sensitivity: "accent" })
+        );
+
+        sortedKategoriKeys.forEach((kategori) => {
+          const items = groupedByKat[kategori];
+          // Urutkan nama barang secara A-Z
+          items.sort((a, b) =>
+            a.namaBarang.localeCompare(b.namaBarang, "id", { sensitivity: "accent" })
+          );
+
+          const neon = getCategoryNeonStyle(kategori);
+
+          items.forEach((item) => {
+            const tr = document.createElement("tr");
+            tr.setAttribute("data-id", item.id);
+            tr.className = `border-l-2 ${neon.border} hover:bg-slate-100/80 dark:hover:bg-slate-900/50 transition cursor-pointer`;
+            tr.innerHTML = `
+              <td class="p-3 text-slate-600 dark:text-slate-300">${formatTanggalShort(item.tanggal)}</td>
+              <td class="p-3 font-medium normal-case">${item.namaBarang.charAt(0).toUpperCase() + item.namaBarang.slice(1)}</td>
+              <td class="p-3"><span class="px-2 py-0.5 text-[10px] rounded-full border ${neon.badge}">${item.kategori}</span></td>
+              <td class="p-3 text-right font-semibold">${formatHargaK(item.harga)}</td>
+            `;
+            tabelPengeluaran.appendChild(tr);
+          });
         });
       });
     }
