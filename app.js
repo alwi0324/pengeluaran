@@ -836,6 +836,17 @@ function formatCompactK(num) {
   return `${num}`;
 }
 
+function formatTanggalTanpaTahun(dateStr) {
+  if (!dateStr) return "";
+  const parts = dateStr.split("-"); // Memecah format "YYYY-MM-DD"
+  if (parts.length !== 3) return dateStr;
+
+  const month = parseInt(parts[1], 10); // Bulan (1 - 12)
+  const day = parseInt(parts[2], 10);   // Hari
+
+  return `${day}/${month}`; // Hasil: "3/12"
+}
+
 // Fungsi Utama Render Chart (Doughnut & Line dengan Filter Rentang Tanggal Modal)
 function renderExpenseChart() {
   const startDate = chartStartDate.value;
@@ -957,7 +968,7 @@ function renderExpenseChart() {
     modalTotalHarga.textContent = `Rp ${totalSum.toLocaleString("id-ID")}`;
 
     const sortedDates = Object.keys(dailyTotals).sort((a, b) => a.localeCompare(b));
-    const labels = sortedDates.map((d) => formatTanggalShort(d));
+    const labels = sortedDates.map((d) => formatTanggalTanpaTahun(d));
     const dataValues = sortedDates.map((d) => dailyTotals[d]);
 
     myExpenseChart = new Chart(ctx, {
