@@ -186,9 +186,14 @@ function renderDropdownItems(rawFilter = "") {
   dropdownListContainer.innerHTML = "";
   let hasResult = false;
 
+  // Kumpulkan semua barang unik dari masterBarang + listTransaksi (hindari duplikat)
+  const seenBarang = new Set();
+
   for (const [kategori, barangs] of Object.entries(masterBarang)) {
     barangs.forEach((item) => {
-      if (item.toLowerCase().includes(filterLower)) {
+      const key = `${item.toLowerCase()}__${kategori.toLowerCase()}`;
+      if (!seenBarang.has(key) && item.toLowerCase().includes(filterLower)) {
+        seenBarang.add(key);
         hasResult = true;
         const div = document.createElement("div");
         div.className =
@@ -205,26 +210,42 @@ function renderDropdownItems(rawFilter = "") {
     });
   }
 
-  if (rawFilter !== "") {
-    const isExactMatch = Object.values(masterBarang).some((barangs) =>
-      barangs.some((b) => b.toLowerCase() === filterLower),
-    );
-
-    if (!isExactMatch) {
-      const manualDiv = document.createElement("div");
-      manualDiv.className =
-        "px-3 py-2.5 text-xs rounded-xl bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 cursor-pointer flex items-center justify-between font-medium border border-brand-200 dark:border-brand-900 transition";
-      manualDiv.innerHTML = `
-        <span>Tambah "${rawFilter}" sebagai barang baru</span>
-        <i class="fa-solid fa-plus"></i>
+  // Cek juga barang yang ada di listTransaksi (database) jika belum tercakup
+  listTransaksi.forEach((t) => {
+    if (!t.namaBarang) return;
+    const kat = t.kategori || "Lainnya";
+    const key = `${t.namaBarang.toLowerCase()}__${kat.toLowerCase()}`;
+    if (!seenBarang.has(key) && t.namaBarang.toLowerCase().includes(filterLower)) {
+      seenBarang.add(key);
+      hasResult = true;
+      const div = document.createElement("div");
+      div.className =
+        "px-3 py-2 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex justify-between items-center transition";
+      div.innerHTML = `
+        <span class="font-medium capitalize text-slate-700 dark:text-slate-200">${t.namaBarang}</span>
+        <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400">${kat}</span>
       `;
-      manualDiv.addEventListener("click", () => {
-        // Jika barang baru, biarkan kategori mengikuti pilihan user atau default ke Lainnya jika masih kosong
-        const targetKategori = kategoriSelect.value || "Lainnya";
-        selectBarang(rawFilter, targetKategori);
+      div.addEventListener("click", () => {
+        selectBarang(t.namaBarang, kat);
       });
-      dropdownListContainer.prepend(manualDiv);
+      dropdownListContainer.appendChild(div);
     }
+  });
+
+  // Hanya munculkan opsi tambah barang baru jika pattern TIDAK match sama sekali (!hasResult)
+  if (rawFilter !== "" && !hasResult) {
+    const manualDiv = document.createElement("div");
+    manualDiv.className =
+      "px-3 py-2.5 text-xs rounded-xl bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 cursor-pointer flex items-center justify-between font-medium border border-brand-200 dark:border-brand-900 transition";
+    manualDiv.innerHTML = `
+      <span>Tambah "${rawFilter}" sebagai barang baru</span>
+      <i class="fa-solid fa-plus"></i>
+    `;
+    manualDiv.addEventListener("click", () => {
+      const targetKategori = kategoriSelect.value || "Lainnya";
+      selectBarang(rawFilter, targetKategori);
+    });
+    dropdownListContainer.appendChild(manualDiv);
   }
 
   if (!hasResult && rawFilter === "") {
