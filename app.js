@@ -1736,3 +1736,178 @@ async function bukaFormEdit(item) {
     }
   }
 }
+
+// ==========================================
+// 6. EXPORT TO CSV (SESUAI TAMPILAN TABEL AKTIF)
+// ==========================================
+
+// Mengambil data transaksi yang sedang aktif tampil di tabel (termasuk filter & sort)
+function getActiveTableData() {
+  const fPekan = filterPekan.value;
+  const fHari = filterHari.value;
+  const fKategori = filterKatInput.value;
+  const fBarang = filterBarangInput.value;
+
+  const now = new Date();
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+
+  let filtered = listTransaksi.filter((t) => {
+    if (!t.tanggal.startsWith(currentMonth)) return false;
+    if (fHari && t.tanggal !== fHari) return false;
+    if (fPekan && !fHari && getPekanBulan(t.tanggal) != fPekan) return false;
+    if (fKategori && t.kategori !== fKategori) return false;
+    if (fBarang && t.namaBarang !== fBarang) return false;
+    return true;
+  });
+
+  // Terapkan urutan (sort) yang sama persis dengan tampilan tabel aktif
+  if (currentSortType !== "default" && currentSortOrder !== "default") {
+    filtered.sort((a, b) => {
+      if (currentSortType === "tanggal") {
+        return currentSortOrder === "asc"
+          ? a.tanggal.localeCompare(b.tanggal)
+          : b.tanggal.localeCompare(a.tanggal);
+      } else if (currentSortType === "harga") {
+        return currentSortOrder === "asc"
+          ? a.harga - b.harga
+          : b.harga - a.harga;
+      }
+      return 0;
+    });
+  } else {
+    // Default: Group by Tanggal (Descending) -> Kategori (A-Z) -> Barang (A-Z)
+    filtered.sort((a, b) => {
+      const dateCmp = b.tanggal.localeCompare(a.tanggal);
+      if (dateCmp !== 0) return dateCmp;
+      const katCmp = a.kategori.localeCompare(b.kategori, "id", { sensitivity: "accent" });
+      if (katCmp !== 0) return katCmp;
+      return a.namaBarang.localeCompare(b.namaBarang, "id", { sensitivity: "accent" });
+    });
+  }
+
+  return filtered;
+}
+
+// Helper untuk membuat nama file CSV yang deskriptif sesuai filter aktif
+function generateCsvFilename() {
+  const now = new Date();
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const parts = ["pengeluaran", currentMonth];
+
+  if (filterHari.value) {
+    parts.push(filterHari.value);
+  } else if (filterPekan.value) {
+    parts.push(`pekan-${filterPekan.value}`);
+  }
+
+  if (filterKatInput.value) {
+    parts.push(filterKatInput.value.toLowerCase().replace(/\s+/g, "-"));
+  }
+  if (filterBarangInput.value) {
+    parts.push(filterBarangInput.value.toLowerCase().replace(/\s+/g, "-"));
+  }
+
+  return `${parts.join("_")}.csv`;
+}
+
+// Helper untuk escape nilai sel CSV agar aman jika mengandung koma atau tanda kutip
+function escapeCsvCell(value) {
+  const str = String(value ?? "");
+  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+// Event Listener Tombol Export CSV dengan Konfirmasi SweetAlert2
+btnExportCsv.addEventListener("click", async () => {
+  const activeData = getActiveTableData();
+
+  if (activeData.length === 0) {
+    Swal.fire({
+      icon: "info",
+      title: "Data Kosong",
+      text: "Tidak ada transaksi pada tampilan tabel saat ini untuk di-export.",
+      confirmButtonColor: "#3b82f6",
+      customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+    });
+    return;
+  }
+
+  const totalNominal = activeData.reduce((sum, item) => sum + item.harga, 0);
+  const fileName = generateCsvFilename();
+
+  // Rangkuman filter aktif untuk ditampilkan di konfirmasi
+  const filterInfo = [];
+  if (filterHari.value) filterInfo.push(`Tanggal: <b>${formatTanggalShort(filterHari.value)}</b>`);
+  else if (filterPekan.value) filterInfo.push(`Pekan: <b>Pekan ${filterPekan.value}</b>`);
+  if (filterKatInput.value) filterInfo.push(`Kategori: <b>${filterKatInput.value}</b>`);
+  if (filterBarangInput.value) filterInfo.push(`Barang: <b>${filterBarangInput.value}</b>`);
+
+  const filterBadgeHtml =
+    filterInfo.length > 0
+      ? `<p class="pt-1 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400">Filter aktif: ${filterInfo.join(" • ")}</p>`
+      : `<p class="pt-1 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400">Filter: Semua transaksi bulan ini</p>`;
+
+  const confirmExport = await Swal.fire({
+    title: "Export ke CSV?",
+    html: `
+      <div class="text-left text-xs space-y-1.5 my-3 p-3 bg-slate-100 dark:bg-slate-800/80 rounded-xl text-slate-600 dark:text-slate-300">
+        <p><b>Jumlah Baris:</b> ${activeData.length} transaksi</p>
+        <p><b>Total Nominal:</b> Rp ${totalNominal.toLocaleString("id-ID")}</p>
+        <p><b>Nama File:</b> <span class="font-mono text-[11px] text-brand-600 dark:text-brand-400">${fileName}</span></p>
+        ${filterBadgeHtml}
+      </div>
+    `,
+    icon: "question",
+    showCancelButton: true,
+    confirmButtonText: '<i class="fa-solid fa-download mr-1"></i> Download CSV',
+    cancelButtonText: "Batal",
+    confirmButtonColor: "#10b981",
+    cancelButtonColor: "#64748b",
+    customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+  });
+
+  if (confirmExport.isConfirmed) {
+    // Susun header dan baris CSV
+    const headers = ["No", "Tanggal", "Nama Barang", "Kategori", "Harga"];
+    const rows = activeData.map((item, idx) => [
+      idx + 1,
+      item.tanggal,
+      item.namaBarang.charAt(0).toUpperCase() + item.namaBarang.slice(1),
+      item.kategori,
+      item.harga,
+    ]);
+
+    // Tambahkan baris Total di paling bawah
+    rows.push(["", "", "", "TOTAL", totalNominal]);
+
+    const csvContent = [
+      headers.map(escapeCsvCell).join(","),
+      ...rows.map((r) => r.map(escapeCsvCell).join(",")),
+    ].join("\r\n");
+
+    // Tambahkan BOM (\uFEFF) agar karakter terbaca rapi saat dibuka langsung di Microsoft Excel
+    const blob = new Blob(["\uFEFF" + csvContent], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", fileName);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    Swal.fire({
+      icon: "success",
+      title: "Berhasil Diunduh!",
+      text: `File ${fileName} siap dibuka.`,
+      timer: 1600,
+      showConfirmButton: false,
+      customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+    });
+  }
+});
