@@ -1209,6 +1209,14 @@ function formatTanggalReadable(dateStr) {
   return dateObj.toLocaleDateString("id-ID", options);
 }
 
+// Helper untuk mengubah "YYYY-MM-DD" menjadi "DD/MM/YYYY" (contoh: "2026-01-26" -> "26/01/2026")
+function formatTanggalDDMMYYYY(dateStr) {
+  if (!dateStr) return "";
+  const parts = dateStr.split("-");
+  if (parts.length !== 3) return dateStr;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
 // Render Tabel: Group by Tanggal (Descending / Terbaru di Atas) lalu Kategori & Barang A-Z
 function renderTabel() {
   const fPekan = filterPekan.value;
@@ -1869,25 +1877,32 @@ btnExportCsv.addEventListener("click", async () => {
   });
 
   if (confirmExport.isConfirmed) {
-    // Susun header dan baris CSV
-    const headers = ["No", "Tanggal", "Nama Barang", "Kategori", "Harga"];
-    const rows = activeData.map((item, idx) => [
-      idx + 1,
-      item.tanggal,
-      item.namaBarang.charAt(0).toUpperCase() + item.namaBarang.slice(1),
-      item.kategori,
-      item.harga,
-    ]);
+    // Sesuaikan header dengan urutan kolom A s.d. G
+    const headers = [
+      "item",
+      "amount",
+      "date (dd/mm/yyyy)",
+      "category_title",
+      "category_type",
+      "subcategory_title",
+      "note",
+    ];
 
-    // Tambahkan baris Total di paling bawah
-    rows.push(["", "", "", "TOTAL", totalNominal]);
+    const rows = activeData.map((item) => [
+      item.namaBarang.charAt(0).toUpperCase() + item.namaBarang.slice(1), // A: item
+      item.harga,                                                         // B: amount
+      formatTanggalDDMMYYYY(item.tanggal),                                // C: date (dd/mm/yyyy)
+      item.kategori,                                                      // D: category_title
+      "Expense",                                                          // E: category_type
+      "",                                                                 // F: subcategory_title
+      "",                                                                 // G: note
+    ]);
 
     const csvContent = [
       headers.map(escapeCsvCell).join(","),
       ...rows.map((r) => r.map(escapeCsvCell).join(",")),
     ].join("\r\n");
 
-    // Tambahkan BOM (\uFEFF) agar karakter terbaca rapi saat dibuka langsung di Microsoft Excel
     const blob = new Blob(["\uFEFF" + csvContent], {
       type: "text/csv;charset=utf-8;",
     });
@@ -1904,7 +1919,7 @@ btnExportCsv.addEventListener("click", async () => {
     Swal.fire({
       icon: "success",
       title: "Berhasil Diunduh!",
-      text: `File ${fileName} siap dibuka.`,
+      text: `File ${fileName} siap diimpor.`,
       timer: 1600,
       showConfirmButton: false,
       customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
