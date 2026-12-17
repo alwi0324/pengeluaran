@@ -870,6 +870,8 @@ function formatTanggalTanpaTahun(dateStr) {
 
 // Fungsi Utama Render Chart (Doughnut & Line dengan Filter Rentang Tanggal Modal)
 function renderExpenseChart() {
+  resetChartDetailView();
+
   const startDate = chartStartDate.value;
   const endDate = chartEndDate.value;
   const fKategori = filterKatInput.value;
@@ -929,24 +931,34 @@ function renderExpenseChart() {
       "#0ea5e9", // 17. Biru Langit (Sky)
       "#843dff", // 18. Ungu Gelap / Electric Indigo (Deep Purple)
       "#134e4a", // 19. Hijau Botol Gelap (Dark Teal)
-      "#fb7185"  // 20. Pink Pastel Cerah (Light Rose)
+      "#fb7185", // 20. Pink Pastel Cerah (Light Rose)
     ];
 
     myExpenseChart = new Chart(ctx, {
       type: "doughnut",
       data: {
         labels: labels,
-        datasets: [{
-          data: dataValues,
-          backgroundColor: backgroundColors.slice(0, labels.length),
-          borderWidth: 2,
-          borderColor: isDarkMode ? "#0f172a" : "#ffffff",
-        }],
+        datasets: [
+          {
+            data: dataValues,
+            backgroundColor: backgroundColors.slice(0, labels.length),
+            borderWidth: 2,
+            borderColor: isDarkMode ? "#0f172a" : "#ffffff",
+          },
+        ],
       },
       plugins: [ChartDataLabels],
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        onClick: (_event, elements) => {
+          if (!elements || elements.length === 0) return;
+          const idx = elements[0].index;
+          const clickedCategory = labels[idx];
+          if (clickedCategory) {
+            showCategoryDetailTable(clickedCategory, filtered);
+          }
+        },
         plugins: {
           legend: {
             position: "bottom",
@@ -996,19 +1008,21 @@ function renderExpenseChart() {
       type: "line",
       data: {
         labels: labels,
-        datasets: [{
-          label: "Pengeluaran",
-          data: dataValues,
-          borderColor: "#3b82f6",
-          backgroundColor: "rgba(59, 130, 246, 0.15)",
-          borderWidth: 2.5,
-          pointBackgroundColor: "#3b82f6",
-          pointBorderColor: isDarkMode ? "#0f172a" : "#ffffff",
-          pointBorderWidth: 2,
-          pointRadius: 4,
-          fill: true,
-          tension: 0.3,
-        }],
+        datasets: [
+          {
+            label: "Pengeluaran",
+            data: dataValues,
+            borderColor: "#3b82f6",
+            backgroundColor: "rgba(59, 130, 246, 0.15)",
+            borderWidth: 2.5,
+            pointBackgroundColor: "#3b82f6",
+            pointBorderColor: isDarkMode ? "#0f172a" : "#ffffff",
+            pointBorderWidth: 2,
+            pointRadius: 4,
+            fill: true,
+            tension: 0.3,
+          },
+        ],
       },
       plugins: [ChartDataLabels],
       options: {
@@ -1036,7 +1050,12 @@ function renderExpenseChart() {
         scales: {
           x: {
             grid: { display: false },
-            ticks: { color: textColor, font: { size: 10 } },
+            ticks: {
+              color: textColor,
+              font: { size: 9 },
+              maxRotation: 90,
+              minRotation: 45,
+            },
           },
           y: {
             beginAtZero: true,
@@ -1052,7 +1071,6 @@ function renderExpenseChart() {
     });
   }
 }
-
 function getCategoryNeonStyle(kategori) {
   const categoryStyles = {
     "Peralatan mandi": {
