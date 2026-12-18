@@ -1,0 +1,2370 @@
+// Import Firebase SDK
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import {
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  getFirestore,
+  collection,
+  doc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  orderBy,
+} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBHil1eojq2DndJXboCG0kNkSZ1Mf6WO4E",
+  authDomain: "idw-expenditure.firebaseapp.com",
+  databaseURL:
+    "https://idw-expenditure-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "idw-expenditure",
+  storageBucket: "idw-expenditure.firebasestorage.app",
+  messagingSenderId: "775289726265",
+  appId: "1:775289726265:web:dfbeb0ba962819371c34e8",
+};
+
+const app = initializeApp(firebaseConfig);
+
+// Cache offline: data tetap tampil & bisa dicatat tanpa sinyal, lalu tersinkron otomatis saat online.
+let db;
+try {
+  db = initializeFirestore(app, {
+    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+  });
+} catch (err) {
+  console.warn("Cache offline tidak tersedia, memakai mode biasa:", err);
+  db = getFirestore(app);
+}
+
+// Data Hardcode Barang & Kategori
+const masterBarang = {
+  "Peralatan mandi": [
+    "sabun mandi",
+    "sikat gigi",
+    "shampo",
+    "odol",
+    "detergen"
+  ],
+  "Bahan dapur": [
+    "bawang merah",
+    "bawang putih",
+    "cabe",
+    "ladaku",
+    "sajiku",
+    "tepung bakwan",
+    "tepung panir",
+    "tepung terigu",
+    "keju Spready",
+    "keju Mozarella",
+    "maizena",
+    "mentega",
+    "blue band",
+    "coklat blok", "vanili",
+    "tempe",
+    "ayam",
+    "tahu",
+    "telur",
+    "kentang",
+    "wortel",
+    "kubis",
+    "udang",
+    "saori",
+    "daun bawang",
+    "kacang panjang",
+    "bayam",
+    "sunlight",
+    "bumbu opor"
+  ],
+  "Kebutuhan pokok": ["beras", "minyak goreng", "gula", "garam", "lam-lam", "galon", "token listrik", "kuota", "elpiji", "paket internet"],
+  "Keluarga": ["sangu Aris"],
+  "Transportasi": ["bensin", "ojek", "servis motor", "parkir"],
+  "Perawatan badan": ["nivea man", "nivea woman", "rexona", "natasha", "remover Maybelline", "potongan"],
+  "Laundry": ["laundry pakaian"],
+  "Kebutuhan Alwi": ["S26", "telon", "bedak Cussons", "bedak wajah", "sabun bayi", "odol bayi"],
+  "Makanan": ["bakso", "ayam klepek", "angsle", "ayam Kaf", "rocket Chicken", "mie instan", "mie sedaap","indomie", "pop mie", "gado-gado",
+            "nasi bungkus", "ayam bawang putih"],
+  "Minuman": ["coklat", "butterscotch", "cheesepresso", "vanilla latte", "susu ultra", "beng-beng", "chocolatos",
+            "creamy latte", "white coffee", "silverqueen", "golda", "teh pucuk", "teh botol", "teh naga", "kopiko 78"],
+  "Jajan": ["yupi", "pejoy", "walens", "es krim", "nyam-nyam", "salome", "cha-cha",
+         "kinder Joy", "kinder Bueno", "tahu bakso", "cuanki", "batagor", "gorengan",
+         "bakso ikan", "dimsum", "burger", "french fries", "Bronchips", "Wafer selamat"],
+  "Alat rumah tangga": ["so klin lantai", "super pel"],
+  "Hiburan": ["crunchyroll", "playground", "mainan Alwi"],
+  "Lainnya": [],
+};
+
+// ==========================================
+// HELPER UMUM (tanggal lokal, escape HTML, format uang)
+// ==========================================
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// "2026-12-18" dibaca sebagai tanggal LOKAL (bukan UTC) agar tidak mundur sehari
+function parseLocalDate(str) {
+  return new Date(`${str}T00:00:00`);
+}
+
+function toYMD(d) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+// Bulan berjalan menurut jam perangkat (bukan UTC)
+function getBulanIni() {
+  const n = new Date();
+  return `${n.getFullYear()}-${pad2(n.getMonth() + 1)}`;
+}
+
+function geserBulan(ym, delta) {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+}
+
+function jumlahHari(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(y, m, 0).getDate();
+}
+
+// Rentang tanggal yang boleh dipilih di filter hari (dibatasi sampai hari ini)
+function getRentangBulan(ym) {
+  const today = toYMD(new Date());
+  const last = `${ym}-${pad2(jumlahHari(ym))}`;
+  return { min: `${ym}-01`, max: last > today ? today : last };
+}
+
+function formatRp(n) {
+  return `Rp ${Math.round(n).toLocaleString("id-ID")}`;
+}
+
+// Format ringkas: 1.800.000 -> "Rp 1,8jt", 45.000 -> "Rp 45k"
+function formatRingkas(n) {
+  n = Math.round(n);
+  if (n >= 1000000) {
+    return `Rp ${(n / 1000000).toFixed(1).replace(".", ",").replace(/,0$/, "")}jt`;
+  }
+  if (n >= 1000) return `Rp ${Math.round(n / 1000)}k`;
+  return `Rp ${n}`;
+}
+
+// Snackbar ringan (menggantikan alert & mendukung tombol "Urungkan")
+let snackbarTimer = null;
+function showSnackbar(msg, { label = "", onClick = null, type = "info", duration = 4500 } = {}) {
+  const el = document.getElementById("snackbar");
+  const txt = document.getElementById("snackbarText");
+  const btn = document.getElementById("snackbarAction");
+  if (!el) return;
+  txt.textContent = msg;
+  el.dataset.type = type;
+  if (label && onClick) {
+    btn.textContent = label;
+    btn.classList.remove("hidden");
+    btn.onclick = () => {
+      clearTimeout(snackbarTimer);
+      el.classList.remove("show");
+      onClick();
+    };
+  } else {
+    btn.classList.add("hidden");
+    btn.onclick = null;
+  }
+  el.classList.add("show");
+  clearTimeout(snackbarTimer);
+  snackbarTimer = setTimeout(() => el.classList.remove("show"), duration);
+}
+function toast(msg, type = "info") {
+  showSnackbar(msg, { type });
+}
+
+// State Aplikasi
+let activeMonth = getBulanIni(); // bulan yang sedang ditampilkan (YYYY-MM)
+let searchQuery = ""; // kata kunci pencarian riwayat
+let dataSiap = false; // true setelah data pertama dari Firestore diterima
+let unsubscribeTransaksi = null;
+let listTransaksi = [];
+let daftarKategori = Object.keys(masterBarang);
+
+// DOM Elements (Hanya yang ID-nya satu kata)
+const tanggalInput = document.getElementById("tanggal");
+const kategoriSelect = document.getElementById("kategori");
+const hargaInput = document.getElementById("harga");
+
+// Elemen tambahan (navigasi bulan, pencarian, ringkasan, form sheet)
+const searchTx = document.getElementById("searchTx");
+const monthLabel = document.getElementById("monthLabel");
+const btnPrevMonth = document.getElementById("btnPrevMonth");
+const btnNextMonth = document.getElementById("btnNextMonth");
+const formSection = document.getElementById("formSection");
+const formBackdrop = document.getElementById("formBackdrop");
+const fabAdd = document.getElementById("fabAdd");
+const btnCloseForm = document.getElementById("btnCloseForm");
+const favWrap = document.getElementById("favWrap");
+const favContainer = document.getElementById("favContainer");
+const budgetBar = document.getElementById("budgetBar");
+const budgetText = document.getElementById("budgetText");
+const btnSetBudget = document.getElementById("btnSetBudget");
+const statAvg = document.getElementById("statAvg");
+const statTopKat = document.getElementById("statTopKat");
+const statDelta = document.getElementById("statDelta");
+const statDeltaLabel = document.getElementById("statDeltaLabel");
+const netBadge = document.getElementById("netBadge");
+
+// Inisialisasi awal
+document.addEventListener("DOMContentLoaded", () => {
+  setupTheme();
+  setupCustomDropdown();
+  setupCustomKatDropdown();
+  setDefaultDate();
+  setupCustomFilterDropdowns();
+  setupAppExtras();
+  loadDataFromFirestore();
+});
+
+// Dark/Light Mode Handler
+function setupTheme() {
+  const html = document.documentElement;
+  themeToggleBtn.addEventListener("click", () => {
+    if (html.classList.contains("dark")) {
+      html.classList.remove("dark");
+      localStorage.setItem("theme", "light");
+    } else {
+      html.classList.add("dark");
+      localStorage.setItem("theme", "dark");
+    }
+  });
+  if (localStorage.getItem("theme") === "light") {
+    html.classList.remove("dark");
+  }
+}
+
+// Set Default Date & Max Date hari ini
+function setDefaultDate() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  const todayLocal = `${year}-${month}-${day}`;
+  tanggalInput.value = todayLocal;
+  tanggalInput.max = todayLocal;
+  updateDateDisplay(todayLocal);
+}
+
+tanggalInput.addEventListener("change", (e) => {
+  updateDateDisplay(e.target.value);
+});
+
+function updateDateDisplay(dateStr) {
+  if (!dateStr) return;
+  const options = {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  };
+  const dateObj = parseLocalDate(dateStr);
+  dateDisplay.textContent = dateObj.toLocaleDateString("id-ID", options);
+}
+
+// Helper Format Harga ke "k"
+function formatHargaK(num) {
+  if (num >= 1000 && num % 1000 === 0) {
+    return `Rp ${num / 1000}k`;
+  } else if (num >= 1000) {
+    return `Rp ${(num / 1000).toFixed(1).replace(".", ",")}k`;
+  }
+  return `Rp ${num}`;
+}
+
+// ==========================================
+// 1. CUSTOM DROPDOWN NAMA BARANG (INPUT FORM)
+// ==========================================
+function setupCustomDropdown() {
+  renderDropdownItems("");
+
+  dropdownTrigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = !dropdownPanel.classList.contains("hidden");
+    closeAllDropdowns();
+    if (!isOpen) {
+      dropdownPanel.classList.remove("hidden");
+      dropdownChevron.classList.add("rotate-180");
+      searchBarang.focus();
+    }
+  });
+
+  dropdownPanel.addEventListener("click", (e) => e.stopPropagation());
+
+  searchBarang.addEventListener("input", (e) => {
+    renderDropdownItems(e.target.value.trim());
+  });
+}
+
+function renderDropdownItems(rawFilter = "") {
+  const filterLower = rawFilter.toLowerCase();
+  dropdownListContainer.innerHTML = "";
+  let hasResult = false;
+
+  // Kumpulkan semua barang unik dari masterBarang + listTransaksi (hindari duplikat)
+  const seenBarang = new Set();
+
+  for (const [kategori, barangs] of Object.entries(masterBarang)) {
+    barangs.forEach((item) => {
+      const key = `${item.toLowerCase()}__${kategori.toLowerCase()}`;
+      if (!seenBarang.has(key) && item.toLowerCase().includes(filterLower)) {
+        seenBarang.add(key);
+        hasResult = true;
+        const div = document.createElement("div");
+        div.className =
+          "px-3 py-2 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex justify-between items-center transition";
+        div.innerHTML = `
+          <span class="font-medium capitalize text-slate-700 dark:text-slate-200">${esc(item)}</span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400">${esc(kategori)}</span>
+        `;
+        div.addEventListener("click", () => {
+          selectBarang(item, kategori);
+        });
+        dropdownListContainer.appendChild(div);
+      }
+    });
+  }
+
+  // Cek juga barang yang ada di listTransaksi (database) jika belum tercakup
+  listTransaksi.forEach((t) => {
+    if (!t.namaBarang) return;
+    const kat = t.kategori || "Lainnya";
+    const key = `${t.namaBarang.toLowerCase()}__${kat.toLowerCase()}`;
+    if (!seenBarang.has(key) && t.namaBarang.toLowerCase().includes(filterLower)) {
+      seenBarang.add(key);
+      hasResult = true;
+      const div = document.createElement("div");
+      div.className =
+        "px-3 py-2 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex justify-between items-center transition";
+      div.innerHTML = `
+        <span class="font-medium capitalize text-slate-700 dark:text-slate-200">${esc(t.namaBarang)}</span>
+        <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400">${esc(kat)}</span>
+      `;
+      div.addEventListener("click", () => {
+        selectBarang(t.namaBarang, kat);
+      });
+      dropdownListContainer.appendChild(div);
+    }
+  });
+
+  // Hanya munculkan opsi tambah barang baru jika pattern TIDAK match sama sekali (!hasResult)
+  if (rawFilter !== "" && !hasResult) {
+    const manualDiv = document.createElement("div");
+    manualDiv.className =
+      "px-3 py-2.5 text-xs rounded-xl bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 cursor-pointer flex items-center justify-between font-medium border border-brand-200 dark:border-brand-900 transition";
+    manualDiv.innerHTML = `
+      <span>Tambah "${esc(rawFilter)}" sebagai barang baru</span>
+      <i class="fa-solid fa-plus"></i>
+    `;
+    manualDiv.addEventListener("click", () => {
+      const targetKategori = kategoriSelect.value || "Lainnya";
+      selectBarang(rawFilter, targetKategori);
+    });
+    dropdownListContainer.appendChild(manualDiv);
+  }
+
+  if (!hasResult && rawFilter === "") {
+    dropdownListContainer.innerHTML = `<div class="p-3 text-center text-xs text-slate-400">Belum ada barang di daftar</div>`;
+  }
+}
+
+function selectBarang(item, kategori) {
+  namaBarangInput.value = item;
+  selectedBarangText.textContent = item;
+  selectedBarangText.classList.remove("text-slate-400");
+  selectedBarangText.classList.add("text-slate-800", "dark:text-slate-100");
+
+  // Sinkronkan pilihan ke custom dropdown kategori
+  selectKategori(kategori);
+
+  closeAllDropdowns();
+}
+
+// ==========================================
+// 2. CUSTOM DROPDOWN KATEGORI (INPUT FORM)
+// ==========================================
+function setupCustomKatDropdown() {
+  renderKatDropdownItems("");
+
+  katTrigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = !katPanel.classList.contains("hidden");
+    closeAllDropdowns();
+    if (!isOpen) {
+      katPanel.classList.remove("hidden");
+      katChevron.classList.add("rotate-180");
+      searchKat.focus();
+    }
+  });
+
+  katPanel.addEventListener("click", (e) => e.stopPropagation());
+
+  searchKat.addEventListener("input", (e) => {
+    renderKatDropdownItems(e.target.value.trim());
+  });
+}
+
+function renderKatDropdownItems(rawFilter = "") {
+  const filterLower = rawFilter.toLowerCase();
+  katListContainer.innerHTML = "";
+  let hasResult = false;
+
+  daftarKategori.forEach((kat) => {
+    if (kat.toLowerCase().includes(filterLower)) {
+      hasResult = true;
+      const div = document.createElement("div");
+      div.className =
+        "px-3 py-2 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex justify-between items-center transition";
+      div.innerHTML = `<span class="font-medium text-slate-700 dark:text-slate-200">${esc(kat)}</span>`;
+      div.addEventListener("click", () => {
+        selectKategori(kat);
+        closeAllDropdowns();
+      });
+      katListContainer.appendChild(div);
+    }
+  });
+
+  // Opsi tambah kategori baru tanpa mengubah kapitalisasi yang diketik user
+  if (rawFilter !== "") {
+    const isExactMatch = daftarKategori.some(
+      (k) => k.toLowerCase() === filterLower,
+    );
+
+    if (!isExactMatch) {
+      const manualDiv = document.createElement("div");
+      manualDiv.className =
+        "px-3 py-2.5 text-xs rounded-xl bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 cursor-pointer flex items-center justify-between font-medium border border-brand-200 dark:border-brand-900 transition";
+      manualDiv.innerHTML = `
+        <span>Tambah "${esc(rawFilter)}" sebagai kategori baru</span>
+        <i class="fa-solid fa-plus"></i>
+      `;
+      manualDiv.addEventListener("click", () => {
+        if (!daftarKategori.includes(rawFilter)) {
+          daftarKategori.push(rawFilter);
+        }
+        if (!masterBarang[rawFilter]) {
+          masterBarang[rawFilter] = [];
+        }
+        selectKategori(rawFilter);
+        closeAllDropdowns();
+      });
+      katListContainer.prepend(manualDiv);
+    }
+  }
+
+  if (!hasResult && rawFilter === "") {
+    katListContainer.innerHTML = `<div class="p-3 text-center text-xs text-slate-400">Belum ada kategori</div>`;
+  }
+}
+
+function selectKategori(kat) {
+  kategoriSelect.value = kat;
+  selectedKatInputText.textContent = kat;
+  selectedKatInputText.classList.remove("text-slate-400");
+  selectedKatInputText.classList.add("text-slate-800", "dark:text-slate-100");
+}
+
+// Harga: tampil dengan pemisah ribuan ("15.000"), nilai angka diambil lewat getHargaValue()
+function getHargaValue() {
+  return Number(String(hargaInput.value).replace(/\D/g, "")) || 0;
+}
+
+function setHargaValue(n) {
+  hargaInput.value = n > 0 ? n.toLocaleString("id-ID") : "";
+}
+
+hargaInput.addEventListener("input", () => {
+  setHargaValue(getHargaValue());
+});
+
+btnThousand.addEventListener("click", () => {
+  const val = getHargaValue();
+  setHargaValue(val === 0 ? 1000 : val * 1000);
+});
+
+// ==========================================
+// 3. CUSTOM DROPDOWN FILTER TABEL
+// ==========================================
+function setupCustomFilterDropdowns() {
+  // Trigger Kategori
+  filterKatTrigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = !filterKatPanel.classList.contains("hidden");
+    closeAllDropdowns();
+    if (!isOpen) {
+      filterKatPanel.classList.remove("hidden");
+      filterKatChevron.classList.add("rotate-180");
+      searchFilterKat.focus();
+    }
+  });
+
+  filterKatPanel.addEventListener("click", (e) => e.stopPropagation());
+
+  searchFilterKat.addEventListener("input", (e) => {
+    updateFilterCategoryList(e.target.value.trim());
+  });
+
+  // Trigger Barang
+  filterBarangTrigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = !filterBarangPanel.classList.contains("hidden");
+    closeAllDropdowns();
+    if (!isOpen) {
+      filterBarangPanel.classList.remove("hidden");
+      filterBarangChevron.classList.add("rotate-180");
+      searchFilterBarang.focus();
+    }
+  });
+
+  filterBarangPanel.addEventListener("click", (e) => e.stopPropagation());
+
+  searchFilterBarang.addEventListener("input", (e) => {
+    updateFilterBarangList(e.target.value.trim());
+  });
+
+  // Tutup semua dropdown saat klik di luar area
+  document.addEventListener("click", () => {
+    closeAllDropdowns();
+  });
+}
+
+function closeAllDropdowns() {
+  dropdownPanel.classList.add("hidden");
+  dropdownChevron.classList.remove("rotate-180");
+  searchBarang.value = "";
+  renderDropdownItems("");
+
+  katPanel.classList.add("hidden");
+  katChevron.classList.remove("rotate-180");
+  searchKat.value = "";
+  renderKatDropdownItems("");
+
+  filterKatPanel.classList.add("hidden");
+  filterKatChevron.classList.remove("rotate-180");
+  searchFilterKat.value = "";
+
+  filterBarangPanel.classList.add("hidden");
+  filterBarangChevron.classList.remove("rotate-180");
+  searchFilterBarang.value = "";
+}
+
+// ==========================================
+// 4. FIRESTORE DATA & FORM SUBMIT
+// ==========================================
+// Satu pendengar realtime: data pertama & semua perubahan (termasuk dari perangkat lain)
+// masuk lewat sini, jadi tidak perlu lagi memuat ulang seluruh koleksi setiap kali simpan/hapus.
+function loadDataFromFirestore() {
+  if (unsubscribeTransaksi) return;
+  const q = query(collection(db, "pengeluaran"), orderBy("tanggal", "desc"));
+  unsubscribeTransaksi = onSnapshot(
+    q,
+    (snapshot) => {
+      listTransaksi = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+      // Sinkronkan kategori & barang dari database ke daftar lokal agar muncul di dropdown input
+      listTransaksi.forEach((data) => {
+        if (!data.kategori) return;
+        if (!daftarKategori.some((k) => k.toLowerCase() === data.kategori.toLowerCase())) {
+          daftarKategori.push(data.kategori);
+        }
+        if (!masterBarang[data.kategori]) {
+          masterBarang[data.kategori] = [];
+        }
+        if (
+          data.namaBarang &&
+          !masterBarang[data.kategori].some((b) => b.toLowerCase() === data.namaBarang.toLowerCase())
+        ) {
+          masterBarang[data.kategori].push(data.namaBarang);
+        }
+      });
+
+      dataSiap = true;
+      segarkanSemua();
+    },
+    (error) => {
+      console.error("Gagal memuat data:", error);
+      unsubscribeTransaksi = null;
+      dataSiap = true;
+      tabelPengeluaran.innerHTML = `<tr class="tx-msg"><td colspan="4" class="p-6 text-center text-rose-500">Data gagal dimuat. Periksa koneksi atau aturan akses Firestore, lalu muat ulang halaman.</td></tr>`;
+      toast("Data gagal dimuat.", "error");
+    },
+  );
+}
+
+function segarkanSemua() {
+  renderDropdownItems(searchBarang.value.trim());
+  renderKatDropdownItems(searchKat.value.trim());
+  updateFilterOptions();
+  renderTabel();
+  renderRingkasan();
+  renderFavorit();
+}
+
+expenseForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!namaBarangInput.value) {
+    toast("Pilih atau ketik nama barang dulu.", "warning");
+    return;
+  }
+  if (!kategoriSelect.value) {
+    toast("Pilih atau ketik kategori dulu.", "warning");
+    return;
+  }
+  const harga = getHargaValue();
+  if (harga <= 0) {
+    toast("Isi harga lebih dari 0.", "warning");
+    return;
+  }
+
+  const barangBaruName = namaBarangInput.value.trim();
+  const kategoriBaru = kategoriSelect.value.trim();
+
+  // Pastikan kategori tercatat di daftarKategori & masterBarang
+  if (!daftarKategori.some((k) => k.toLowerCase() === kategoriBaru.toLowerCase())) {
+    daftarKategori.push(kategoriBaru);
+  }
+  if (!masterBarang[kategoriBaru]) {
+    masterBarang[kategoriBaru] = [];
+  }
+
+  // Pastikan barang tercatat di masterBarang
+  let isExist = false;
+  for (const barangs of Object.values(masterBarang)) {
+    if (barangs.some((b) => b.toLowerCase() === barangBaruName.toLowerCase())) {
+      isExist = true;
+      break;
+    }
+  }
+  if (!isExist) {
+    masterBarang[kategoriBaru].push(barangBaruName);
+  }
+
+  const dataBaru = {
+    tanggal: tanggalInput.value,
+    namaBarang: barangBaruName,
+    kategori: kategoriBaru,
+    harga,
+    createdAt: new Date().toISOString(),
+  };
+
+  // Tidak di-await: saat offline, promise baru selesai ketika sinyal kembali.
+  // Daftar langsung diperbarui lewat onSnapshot (data lokal).
+  setDoc(doc(collection(db, "pengeluaran")), dataBaru).catch((error) => {
+    console.error("Gagal menyimpan:", error);
+    toast("Gagal menyimpan transaksi. Coba lagi.", "error");
+  });
+
+  // Reset form
+  expenseForm.reset();
+  setDefaultDate();
+  selectedBarangText.textContent = "-- Pilih atau ketik barang --";
+  selectedBarangText.classList.add("text-slate-400");
+  selectedBarangText.classList.remove("text-slate-800", "dark:text-slate-100");
+  namaBarangInput.value = "";
+  selectedKatInputText.textContent = "-- Pilih atau ketik kategori --";
+  selectedKatInputText.classList.add("text-slate-400");
+  selectedKatInputText.classList.remove("text-slate-800", "dark:text-slate-100");
+  kategoriSelect.value = "";
+
+  closeFormSheet();
+
+  // Jika tanggal yang dipilih ada di bulan lain, pindah ke bulan itu agar langsung terlihat
+  const bulanData = dataBaru.tanggal.slice(0, 7);
+  if (bulanData !== activeMonth) setActiveMonth(bulanData);
+
+  toast(
+    navigator.onLine
+      ? `${barangBaruName} tersimpan.`
+      : "Tersimpan di perangkat, akan tersinkron saat online.",
+  );
+});
+
+// ==========================================
+// 5. FILTERING & RENDER TABEL
+// ==========================================
+function getPekanBulan(dateStr) {
+  const day = Number(String(dateStr).slice(8, 10));
+  if (day <= 7) return 1;
+  if (day <= 14) return 2;
+  if (day <= 21) return 3;
+  return 4;
+}
+
+function getRentangTanggalPekan(pekanNum, yearMonthStr) {
+  const [year, month] = yearMonthStr.split("-").map(Number);
+  let startDay, endDay;
+  if (pekanNum == 1) {
+    startDay = 1;
+    endDay = 7;
+  } else if (pekanNum == 2) {
+    startDay = 8;
+    endDay = 14;
+  } else if (pekanNum == 3) {
+    startDay = 15;
+    endDay = 21;
+  } else {
+    startDay = 22;
+    const lastDayObj = new Date(year, month, 0);
+    endDay = lastDayObj.getDate();
+  }
+
+  const pad = (n) => String(n).padStart(2, "0");
+  return {
+    min: `${year}-${pad(month)}-${pad(startDay)}`,
+    max: `${year}-${pad(month)}-${pad(endDay)}`,
+  };
+}
+
+function updateFilterOptions() {
+  updateFilterCategoryList("");
+  updateFilterBarangList("");
+}
+
+function updateFilterCategoryList(rawFilter = "") {
+  const filterLower = rawFilter.toLowerCase();
+  filterKatListContainer.innerHTML = "";
+
+  const currentMonth = activeMonth;
+  const fPekan = filterPekan.value;
+  const fHari = filterHari.value;
+
+  let timeFiltered = listTransaksi.filter((t) => {
+    if (!t.tanggal.startsWith(currentMonth)) return false;
+    if (fHari && t.tanggal !== fHari) return false;
+    if (fPekan && !fHari && getPekanBulan(t.tanggal) != fPekan) return false;
+    return true;
+  });
+
+  const uniqueKategori = [...new Set(timeFiltered.map((t) => t.kategori))];
+
+  const allDiv = document.createElement("div");
+  allDiv.className =
+    "px-3 py-2 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-slate-500 font-medium transition";
+  allDiv.textContent = "Semua Kategori";
+  allDiv.addEventListener("click", () => {
+    filterKatInput.value = "";
+    selectedKatText.textContent = "Semua Kategori";
+    selectedKatText.classList.add("text-slate-400");
+
+    filterBarangInput.value = "";
+    selectedBarangFilterText.textContent = "Semua Barang";
+    selectedBarangFilterText.classList.add("text-slate-400");
+
+    closeAllDropdowns();
+    updateFilterBarangList("");
+    renderTabel();
+  });
+  filterKatListContainer.appendChild(allDiv);
+
+  let hasRes = false;
+  uniqueKategori.forEach((k) => {
+    if (k.toLowerCase().includes(filterLower)) {
+      hasRes = true;
+      const div = document.createElement("div");
+      div.className =
+        "px-3 py-2 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer font-medium text-slate-700 dark:text-slate-200 transition";
+      div.textContent = k;
+      div.addEventListener("click", () => {
+        filterKatInput.value = k;
+        selectedKatText.textContent = k;
+        selectedKatText.classList.remove("text-slate-400");
+
+        filterBarangInput.value = "";
+        selectedBarangFilterText.textContent = "Semua Barang";
+        selectedBarangFilterText.classList.add("text-slate-400");
+
+        closeAllDropdowns();
+        updateFilterBarangList("");
+        renderTabel();
+      });
+      filterKatListContainer.appendChild(div);
+    }
+  });
+
+  if (!hasRes && rawFilter !== "") {
+    filterKatListContainer.innerHTML += `<div class="p-2 text-center text-xs text-slate-400">Kategori tidak ditemukan</div>`;
+  }
+}
+
+function updateFilterBarangList(rawFilter = "") {
+  const filterLower = rawFilter.toLowerCase();
+  filterBarangListContainer.innerHTML = "";
+
+  const currentMonth = activeMonth;
+  const fPekan = filterPekan.value;
+  const fHari = filterHari.value;
+  const fKategori = filterKatInput.value;
+
+  let timeFiltered = listTransaksi.filter((t) => {
+    if (!t.tanggal.startsWith(currentMonth)) return false;
+    if (fHari && t.tanggal !== fHari) return false;
+    if (fPekan && !fHari && getPekanBulan(t.tanggal) != fPekan) return false;
+    if (fKategori && t.kategori !== fKategori) return false;
+    return true;
+  });
+
+  const uniqueBarang = [...new Set(timeFiltered.map((t) => t.namaBarang))];
+
+  const allDiv = document.createElement("div");
+  allDiv.className =
+    "px-3 py-2 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-slate-500 font-medium transition";
+  allDiv.textContent = "Semua Barang";
+  allDiv.addEventListener("click", () => {
+    filterBarangInput.value = "";
+    selectedBarangFilterText.textContent = "Semua Barang";
+    selectedBarangFilterText.classList.add("text-slate-400");
+    closeAllDropdowns();
+    renderTabel();
+  });
+  filterBarangListContainer.appendChild(allDiv);
+
+  let hasRes = false;
+  uniqueBarang.forEach((b) => {
+    if (b.toLowerCase().includes(filterLower)) {
+      hasRes = true;
+      const div = document.createElement("div");
+      div.className =
+        "px-3 py-2 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex justify-between items-center transition";
+      div.innerHTML = `<span class="font-medium capitalize text-slate-700 dark:text-slate-200">${esc(b)}</span>`;
+      div.addEventListener("click", () => {
+        filterBarangInput.value = b;
+        selectedBarangFilterText.textContent =
+          b.charAt(0).toUpperCase() + b.slice(1);
+        selectedBarangFilterText.classList.remove("text-slate-400");
+        closeAllDropdowns();
+        renderTabel();
+      });
+      filterBarangListContainer.appendChild(div);
+    }
+  });
+
+  if (!hasRes && rawFilter !== "") {
+    filterBarangListContainer.innerHTML += `<div class="p-2 text-center text-xs text-slate-400">Barang tidak ditemukan</div>`;
+  }
+}
+
+filterPekan.addEventListener("change", (e) => {
+  const pekanVal = e.target.value;
+  const currentMonth = activeMonth;
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
+  if (pekanVal) {
+    filterHari.value = "";
+    const rentang = getRentangTanggalPekan(pekanVal, currentMonth);
+    filterHari.min = rentang.min;
+    filterHari.max = rentang.max > todayStr ? todayStr : rentang.max;
+  } else {
+    applyFilterHariRange();
+    filterHari.value = "";
+  }
+
+  updateFilterOptions();
+  renderTabel();
+});
+
+filterHari.addEventListener("change", (e) => {
+  const val = e.target.value;
+  if (val) {
+    const pekan = getPekanBulan(val);
+    filterPekan.value = pekan;
+    const rentang = getRentangTanggalPekan(pekan, val.slice(0, 7));
+    filterHari.min = rentang.min;
+    filterHari.max = rentang.max;
+  } else {
+    filterPekan.value = "";
+    applyFilterHariRange();
+  }
+
+  updateFilterOptions();
+  renderTabel();
+});
+
+// State untuk tipe chart aktif ("doughnut" atau "line")
+let currentChartType = "doughnut";
+let myExpenseChart = null;
+
+// Helper untuk mengatur default rentang tanggal modal (Awal bulan s.d. Hari ini)
+function setDefaultChartDateRange() {
+  const today = toYMD(new Date());
+  const rentang = getRentangBulan(activeMonth);
+
+  chartStartDate.value = rentang.min;
+  chartEndDate.value = rentang.max;
+
+  // Batasi agar tanggal akhir tidak mendahului tanggal mulai, dan maksimal hari ini
+  chartStartDate.max = rentang.max;
+  chartEndDate.min = rentang.min;
+  chartEndDate.max = today;
+}
+
+// Event Buka Modal saat Total Card diklik
+totalCard.addEventListener("click", () => {
+  setDefaultChartDateRange();
+  chartModal.classList.remove("hidden");
+  renderExpenseChart();
+});
+
+// Event Tutup Modal
+closeChartModal.addEventListener("click", () => {
+  chartModal.classList.add("hidden");
+});
+
+chartModal.addEventListener("click", (e) => {
+  if (e.target === chartModal) {
+    chartModal.classList.add("hidden");
+  }
+});
+
+// Event Perubahan Rentang Tanggal di Modal
+chartStartDate.addEventListener("change", () => {
+  if (chartStartDate.value) {
+    chartEndDate.min = chartStartDate.value;
+    if (chartEndDate.value && chartEndDate.value < chartStartDate.value) {
+      chartEndDate.value = chartStartDate.value;
+    }
+  }
+  renderExpenseChart();
+});
+
+chartEndDate.addEventListener("change", () => {
+  if (chartEndDate.value) {
+    chartStartDate.max = chartEndDate.value;
+    if (chartStartDate.value && chartStartDate.value > chartEndDate.value) {
+      chartStartDate.value = chartEndDate.value;
+    }
+  }
+  renderExpenseChart();
+});
+
+// Event Switcher Tipe Chart
+btnChartDoughnut.addEventListener("click", () => {
+  if (currentChartType === "doughnut") return;
+  currentChartType = "doughnut";
+  updateChartSwitcherUI();
+  renderExpenseChart();
+});
+
+btnChartLine.addEventListener("click", () => {
+  if (currentChartType === "line") return;
+  currentChartType = "line";
+  updateChartSwitcherUI();
+  renderExpenseChart();
+});
+
+function updateChartSwitcherUI() {
+  const activeClasses = ["bg-white", "dark:bg-slate-700", "text-brand-600", "dark:text-brand-400", "font-semibold", "shadow-sm"];
+  const inactiveClasses = ["text-slate-500", "dark:text-slate-400", "font-medium"];
+
+  if (currentChartType === "doughnut") {
+    btnChartDoughnut.classList.add(...activeClasses);
+    btnChartDoughnut.classList.remove(...inactiveClasses);
+    btnChartLine.classList.remove(...activeClasses);
+    btnChartLine.classList.add(...inactiveClasses);
+
+    chartModalTitle.textContent = "Persentase Pengeluaran";
+    chartModalSubtitle.textContent = "Sesuai rentang tanggal & filter aktif";
+  } else {
+    btnChartLine.classList.add(...activeClasses);
+    btnChartLine.classList.remove(...inactiveClasses);
+    btnChartDoughnut.classList.remove(...activeClasses);
+    btnChartDoughnut.classList.add(...inactiveClasses);
+
+    chartModalTitle.textContent = "Tren Pengeluaran Harian";
+    chartModalSubtitle.textContent = "Sesuai rentang tanggal & filter aktif";
+  }
+}
+
+// Helper format ringkas tanpa "Rp" untuk label langsung di grafik
+function formatCompactK(num) {
+  if (num === 0) return "0";
+  if (num >= 1000 && num % 1000 === 0) {
+    return `${num / 1000}k`;
+  } else if (num >= 1000) {
+    return `${(num / 1000).toFixed(1).replace(".", ",")}k`;
+  }
+  return `${num}`;
+}
+
+function formatTanggalTanpaTahun(dateStr) {
+  if (!dateStr) return "";
+  const parts = dateStr.split("-"); // Memecah format "YYYY-MM-DD"
+  if (parts.length !== 3) return dateStr;
+
+  const month = parseInt(parts[1], 10); // Bulan (1 - 12)
+  const day = parseInt(parts[2], 10);   // Hari
+
+  return `${day}/${month}`; // Hasil: "3/12"
+}
+
+// Helper untuk mengembalikan modal ke tampilan grafik normal
+function resetChartDetailView() {
+  if (typeof categoryDetailView !== "undefined" && categoryDetailView) {
+    categoryDetailView.classList.add("hidden");
+  }
+  if (typeof chartCanvasWrapper !== "undefined" && chartCanvasWrapper) {
+    chartCanvasWrapper.classList.remove("hidden");
+  }
+}
+
+// Event tombol kembali ke Donut Chart
+if (typeof btnBackToDoughnut !== "undefined" && btnBackToDoughnut) {
+  btnBackToDoughnut.addEventListener("click", () => {
+    resetChartDetailView();
+    renderExpenseChart();
+  });
+}
+
+// Fungsi menampilkan tabel rincian item untuk kategori tertentu pada rentang tanggal aktif
+function showCategoryDetailTable(kategori, itemsInRange) {
+  const detailItems = itemsInRange
+    .filter((item) => item.kategori === kategori)
+    .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+
+  const subTotal = detailItems.reduce((sum, item) => sum + item.harga, 0);
+
+  chartCanvasWrapper.classList.add("hidden");
+  categoryDetailView.classList.remove("hidden");
+
+  selectedDetailCategory.textContent = `${kategori} (${formatHargaK(subTotal)})`;
+  modalTotalHarga.textContent = `Rp ${subTotal.toLocaleString("id-ID")}`;
+
+  categoryDetailTbody.innerHTML = "";
+
+  if (detailItems.length === 0) {
+    categoryDetailTbody.innerHTML = `
+      <tr>
+        <td colspan="3" class="p-4 text-center text-slate-400">Tidak ada rincian item.</td>
+      </tr>
+    `;
+    return;
+  }
+
+  detailItems.forEach((item) => {
+    const tr = document.createElement("tr");
+    tr.className = "hover:bg-slate-100/80 dark:hover:bg-slate-800/70 transition";
+    tr.innerHTML = `
+      <td class="py-2 px-2.5 text-slate-500 dark:text-slate-400 whitespace-nowrap">${formatTanggalShort(item.tanggal)}</td>
+      <td class="py-2 px-2.5 font-medium capitalize text-slate-700 dark:text-slate-200">${esc(item.namaBarang)}</td>
+      <td class="py-2 px-2.5 text-right font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">${formatHargaK(item.harga)}</td>
+    `;
+    categoryDetailTbody.appendChild(tr);
+  });
+}
+
+// Fungsi Utama Render Chart (Doughnut & Line dengan Filter Rentang Tanggal Modal)
+function renderExpenseChart() {
+  resetChartDetailView();
+
+  const startDate = chartStartDate.value;
+  const endDate = chartEndDate.value;
+  const fKategori = filterKatInput.value;
+  const fBarang = filterBarangInput.value;
+
+  // Filter data menggunakan rentang tanggal di modal + filter Kategori & Barang yang aktif
+  let filtered = listTransaksi.filter((t) => {
+    if (startDate && t.tanggal < startDate) return false;
+    if (endDate && t.tanggal > endDate) return false;
+    if (fKategori && t.kategori !== fKategori) return false;
+    if (fBarang && t.namaBarang !== fBarang) return false;
+    return true;
+  });
+
+  const ctx = expenseChart.getContext("2d");
+  if (myExpenseChart) {
+    myExpenseChart.destroy();
+  }
+
+  const isDarkMode = document.documentElement.classList.contains("dark");
+  const textColor = isDarkMode ? "#cbd5e1" : "#475569";
+  const gridColor = isDarkMode ? "rgba(148, 163, 184, 0.1)" : "rgba(148, 163, 184, 0.2)";
+
+  // ==========================================
+  // OPSI 1: DOUGHNUT CHART (PERSENTASE KATEGORI)
+  // ==========================================
+  if (currentChartType === "doughnut") {
+    const categoryTotals = {};
+    let totalSum = 0;
+
+    filtered.forEach((item) => {
+      totalSum += item.harga;
+      categoryTotals[item.kategori] = (categoryTotals[item.kategori] || 0) + item.harga;
+    });
+
+    modalTotalHarga.textContent = `Rp ${totalSum.toLocaleString("id-ID")}`;
+
+    const labels = Object.keys(categoryTotals);
+    const dataValues = Object.values(categoryTotals);
+    const backgroundColors = [
+      "#3b82f6", // 1. Biru Terang (Blue)
+      "#ef4444", // 2. Merah Menyala (Red)
+      "#10b981", // 3. Hijau Emerald (Emerald)
+      "#f59e0b", // 4. Kuning Amber/Oranye (Amber)
+      "#8b5cf6", // 5. Ungu Violet (Violet)
+      "#ec4899", // 6. Pink Magenta (Pink)
+      "#06b6d4", // 7. Cyan Terang (Cyan)
+      "#84cc16", // 8. Hijau Lime (Lime)
+      "#f97316", // 9. Oranye Tua (Orange)
+      "#6366f1", // 10. Biru Indigo (Indigo)
+      "#14b8a6", // 11. Toska (Teal)
+      "#d946ef", // 12. Ungu Fuchsia (Fuchsia)
+      "#eab308", // 13. Kuning Emas (Yellow)
+      "#a855f7", // 14. Ungu Terang (Purple)
+      "#22c55e", // 15. Hijau Daun (Green)
+      "#f43f5e", // 16. Merah Rose (Rose)
+      "#0ea5e9", // 17. Biru Langit (Sky)
+      "#843dff", // 18. Ungu Gelap / Electric Indigo (Deep Purple)
+      "#134e4a", // 19. Hijau Botol Gelap (Dark Teal)
+      "#fb7185", // 20. Pink Pastel Cerah (Light Rose)
+    ];
+
+    myExpenseChart = new Chart(ctx, {
+      type: "doughnut",
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            data: dataValues,
+            backgroundColor: backgroundColors.slice(0, labels.length),
+            borderWidth: 2,
+            borderColor: isDarkMode ? "#0f172a" : "#ffffff",
+          },
+        ],
+      },
+      plugins: [ChartDataLabels],
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        onClick: (_event, elements) => {
+          if (!elements || elements.length === 0) return;
+          const idx = elements[0].index;
+          const clickedCategory = labels[idx];
+          if (clickedCategory) {
+            showCategoryDetailTable(clickedCategory, filtered);
+          }
+        },
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: { boxWidth: 12, font: { size: 11 }, color: textColor },
+          },
+          tooltip: {
+            callbacks: {
+              label: (context) => {
+                const value = context.raw;
+                const pct = totalSum > 0 ? ((value / totalSum) * 100).toFixed(1) : 0;
+                return ` Rp ${value.toLocaleString("id-ID")} (${pct}%)`;
+              },
+            },
+          },
+          datalabels: {
+            color: "#ffffff",
+            font: { weight: "bold", size: 10 },
+            formatter: (value) => {
+              const pct = totalSum > 0 ? (value / totalSum) * 100 : 0;
+              return pct >= 5 ? formatCompactK(value) : "";
+            },
+          },
+        },
+        cutout: "62%",
+      },
+    });
+
+  // ==========================================
+  // OPSI 2: LINE CHART (TREN HARIAN)
+  // ==========================================
+  } else {
+    const dailyTotals = {};
+    let totalSum = 0;
+
+    filtered.forEach((item) => {
+      totalSum += item.harga;
+      dailyTotals[item.tanggal] = (dailyTotals[item.tanggal] || 0) + item.harga;
+    });
+
+    modalTotalHarga.textContent = `Rp ${totalSum.toLocaleString("id-ID")}`;
+
+    const sortedDates = Object.keys(dailyTotals).sort((a, b) => a.localeCompare(b));
+    const labels = sortedDates.map((d) => formatTanggalTanpaTahun(d));
+    const dataValues = sortedDates.map((d) => dailyTotals[d]);
+
+    myExpenseChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: "Pengeluaran",
+            data: dataValues,
+            borderColor: "#3b82f6",
+            backgroundColor: "rgba(59, 130, 246, 0.15)",
+            borderWidth: 2.5,
+            pointBackgroundColor: "#3b82f6",
+            pointBorderColor: isDarkMode ? "#0f172a" : "#ffffff",
+            pointBorderWidth: 2,
+            pointRadius: 4,
+            fill: true,
+            tension: 0.3,
+          },
+        ],
+      },
+      plugins: [ChartDataLabels],
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        layout: {
+          padding: { top: 22, right: 14, left: 6, bottom: 0 },
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (context) => ` Rp ${context.raw.toLocaleString("id-ID")}`,
+            },
+          },
+          datalabels: {
+            align: "top",
+            anchor: "end",
+            offset: 2,
+            color: isDarkMode ? "#93c5fd" : "#1d4ed8",
+            font: { weight: "bold", size: 10 },
+            formatter: (value) => formatCompactK(value),
+          },
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: {
+              color: textColor,
+              font: { size: 9 },
+              maxRotation: 90,
+              minRotation: 45,
+            },
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: gridColor },
+            ticks: {
+              color: textColor,
+              font: { size: 10 },
+              callback: (value) => formatCompactK(value),
+            },
+          },
+        },
+      },
+    });
+  }
+}
+function getCategoryNeonStyle(kategori) {
+  const categoryStyles = {
+    "Peralatan mandi": {
+      border: "border-cyan-500/60 dark:border-cyan-500/60",
+      glow: "shadow-[0_0_12px_rgba(6,182,212,0.15)] dark:shadow-[0_0_12px_rgba(6,182,212,0.3)]",
+      badge:
+        "bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/40",
+    },
+    "Bahan dapur": {
+      border: "border-emerald-500/60 dark:border-emerald-500/60",
+      glow: "shadow-[0_0_12px_rgba(16,185,129,0.15)] dark:shadow-[0_0_12px_rgba(16,185,129,0.3)]",
+      badge:
+        "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/40",
+    },
+    Transportasi: {
+      border: "border-amber-500/60 dark:border-amber-500/60",
+      glow: "shadow-[0_0_12px_rgba(245,158,11,0.15)] dark:shadow-[0_0_12px_rgba(245,158,11,0.3)]",
+      badge:
+        "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40",
+    },
+    Laundry: {
+      border: "border-fuchsia-500/60 dark:border-fuchsia-500/60",
+      glow: "shadow-[0_0_12px_rgba(217,70,239,0.15)] dark:shadow-[0_0_12px_rgba(217,70,239,0.3)]",
+      badge:
+        "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300 dark:bg-fuchsia-500/15 dark:text-fuchsia-300 dark:border-fuchsia-500/40",
+    },
+    Lainnya: {
+      border: "border-violet-500/60 dark:border-violet-500/60",
+      glow: "shadow-[0_0_12px_rgba(139,92,246,0.15)] dark:shadow-[0_0_12px_rgba(139,92,246,0.3)]",
+      badge:
+        "bg-violet-100 text-violet-800 border-violet-300 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/40",
+    },
+  };
+
+  if (categoryStyles[kategori]) {
+    return categoryStyles[kategori];
+  }
+
+  // Generator otomatis untuk kategori baru (dengan dukungan light & dark mode)
+  let hash = 0;
+  for (let i = 0; i < kategori.length; i++) {
+    hash = kategori.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const dynamicPalettes = [
+    {
+      border: "border-rose-500/60 dark:border-rose-500/60",
+      glow: "shadow-[0_0_12px_rgba(244,63,94,0.15)] dark:shadow-[0_0_12px_rgba(244,63,94,0.3)]",
+      badge:
+        "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/40",
+    },
+    {
+      border: "border-indigo-500/60 dark:border-indigo-500/60",
+      glow: "shadow-[0_0_12px_rgba(99,102,241,0.15)] dark:shadow-[0_0_12px_rgba(99,102,241,0.3)]",
+      badge:
+        "bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/40",
+    },
+    {
+      border: "border-teal-500/60 dark:border-teal-500/60",
+      glow: "shadow-[0_0_12px_rgba(20,184,166,0.15)] dark:shadow-[0_0_12px_rgba(20,184,166,0.3)]",
+      badge:
+        "bg-teal-100 text-teal-800 border-teal-300 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/40",
+    },
+    {
+      border: "border-pink-500/60 dark:border-pink-500/60",
+      glow: "shadow-[0_0_12px_rgba(236,72,153,0.15)] dark:shadow-[0_0_12px_rgba(236,72,153,0.3)]",
+      badge:
+        "bg-pink-100 text-pink-800 border-pink-300 dark:bg-pink-500/15 dark:text-pink-300 dark:border-pink-500/40",
+    },
+  ];
+  return dynamicPalettes[Math.abs(hash) % dynamicPalettes.length];
+}
+
+// Helper untuk mendeteksi ikon FontAwesome secara cerdas berdasarkan nama kategori
+function getCategoryIcon(kategori) {
+  const katLower = kategori.toLowerCase();
+
+  if (
+    katLower.includes("mandi") ||
+    katLower.includes("toilet") ||
+    katLower.includes("sabun")
+  )
+    return "fa-bath";
+  if (
+    katLower.includes("dapur") ||
+    katLower.includes("konsumsi") ||
+    katLower.includes("sembako")
+  )
+    return "fa-utensils";
+  if (katLower.includes("minum")) return "fa-mug-hot";
+  if (katLower.includes("makan")) return "fa-bowl-rice";
+  if (katLower.includes("jajan")) return "fa-burger";
+  if (katLower.includes("keluarga")) return "fa-people-group";
+  if (katLower.includes("alwi")) return "fa-baby";
+  if (
+    katLower.includes("transport") ||
+    katLower.includes("bensin") ||
+    katLower.includes("motor") ||
+    katLower.includes("mobil")
+  )
+    return "fa-car";
+  if (
+    katLower.includes("laundry") ||
+    katLower.includes("cuci") ||
+    katLower.includes("pakaian")
+  )
+    return "fa-shirt";
+  if (
+    katLower.includes("perkakas") ||
+    katLower.includes("rumah") ||
+    katLower.includes("alat")
+  )
+    return "fa-hammer";
+  if (
+    katLower.includes("elektronik") ||
+    katLower.includes("gadget") ||
+    katLower.includes("hp")
+  )
+    return "fa-laptop";
+  if (
+    katLower.includes("kesehatan") ||
+    katLower.includes("obat") ||
+    katLower.includes("dokter")
+  )
+    return "fa-notes-medical";
+  if (
+    katLower.includes("hiburan") ||
+    katLower.includes("game") ||
+    katLower.includes("nonton")
+  )
+    return "fa-gamepad";
+
+  // Default ikon jika kategori baru dan tidak ada keyword yang cocok
+  return "fa-layer-group";
+}
+
+// Helper Format Tanggal ke "d/m/yy" (contoh: 2026-12-01 menjadi 1/12/26)
+function formatTanggalShort(dateStr) {
+  if (!dateStr) return "";
+  const parts = dateStr.split("-"); // Memecah format "YYYY-MM-DD"
+  if (parts.length !== 3) return dateStr;
+
+  const year = parts[0].slice(-2); // Mengambil 2 digit terakhir tahun (misal: "26")
+  const month = parseInt(parts[1], 10); // Menghilangkan angka 0 di depan bulan (misal: "12" atau "1")
+  const day = parseInt(parts[2], 10); // Menghilangkan angka 0 di depan hari (misal: "1")
+
+  return `${day}/${month}/${year}`;
+}
+
+// Helper Format Tanggal untuk Header Grup (contoh: Kamis, 3 Desember 2026)
+function formatTanggalReadable(dateStr) {
+  if (!dateStr) return "";
+  const options = { weekday: "long", year: "numeric", month: "long", day: "numeric" };
+  const dateObj = parseLocalDate(dateStr);
+  return dateObj.toLocaleDateString("id-ID", options);
+}
+
+// Helper untuk mengubah "YYYY-MM-DD" menjadi "DD/MM/YYYY" (contoh: "2026-01-26" -> "26/01/2026")
+function formatTanggalDDMMYYYY(dateStr) {
+  if (!dateStr) return "";
+  const parts = dateStr.split("-");
+  if (parts.length !== 3) return dateStr;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+// Filter bersama (dipakai tabel & export CSV): bulan aktif, pekan, hari, kategori, barang, pencarian
+function lolosFilter(t) {
+  if (!t.tanggal || !t.tanggal.startsWith(activeMonth)) return false;
+  if (filterHari.value && t.tanggal !== filterHari.value) return false;
+  if (filterPekan.value && !filterHari.value && getPekanBulan(t.tanggal) != filterPekan.value) return false;
+  if (filterKatInput.value && t.kategori !== filterKatInput.value) return false;
+  if (filterBarangInput.value && t.namaBarang !== filterBarangInput.value) return false;
+  if (searchQuery && !`${t.namaBarang || ""} ${t.kategori || ""}`.toLowerCase().includes(searchQuery)) return false;
+  return true;
+}
+
+// Urutan bersama (dipakai tabel & export CSV)
+function urutkanTransaksi(list) {
+  const arr = [...list];
+  if (currentSortType !== "default" && currentSortOrder !== "default") {
+    arr.sort((a, b) => {
+      if (currentSortType === "tanggal") {
+        return currentSortOrder === "asc" ? a.tanggal.localeCompare(b.tanggal) : b.tanggal.localeCompare(a.tanggal);
+      }
+      if (currentSortType === "harga") {
+        return currentSortOrder === "asc" ? a.harga - b.harga : b.harga - a.harga;
+      }
+      return 0;
+    });
+  } else {
+    // Default: Tanggal (terbaru) -> Kategori (A-Z) -> Barang (A-Z)
+    arr.sort((a, b) => {
+      const dateCmp = b.tanggal.localeCompare(a.tanggal);
+      if (dateCmp !== 0) return dateCmp;
+      const katCmp = (a.kategori || "").localeCompare(b.kategori || "", "id", { sensitivity: "accent" });
+      if (katCmp !== 0) return katCmp;
+      return (a.namaBarang || "").localeCompare(b.namaBarang || "", "id", { sensitivity: "accent" });
+    });
+  }
+  return arr;
+}
+
+function buatBaris(item) {
+  const neon = getCategoryNeonStyle(item.kategori);
+  const nama = item.namaBarang || "";
+  const tr = document.createElement("tr");
+  tr.setAttribute("data-id", item.id);
+  tr.className = `tx-row border-l-2 ${neon.border} hover:bg-slate-100/80 dark:hover:bg-slate-900/50 transition cursor-pointer`;
+  tr.innerHTML = `
+    <td class="c-tgl text-slate-500 dark:text-slate-400">${formatTanggalShort(item.tanggal)}</td>
+    <td class="c-barang font-medium normal-case">${esc(nama.charAt(0).toUpperCase() + nama.slice(1))}</td>
+    <td class="c-kat"><span class="px-2 py-0.5 text-[10px] rounded-full border ${neon.badge}">${esc(item.kategori)}</span></td>
+    <td class="c-harga font-semibold">${formatHargaK(item.harga)}</td>
+  `;
+  return tr;
+}
+
+// Render Tabel: Group by Tanggal (Terbaru di Atas) lalu Kategori & Barang A-Z
+function renderTabel() {
+  if (!dataSiap) {
+    tabelPengeluaran.innerHTML = Array.from({ length: 4 })
+      .map(() => `<tr class="tx-msg"><td colspan="4"><div class="skeleton"></div></td></tr>`)
+      .join("");
+    return;
+  }
+
+  const filtered = urutkanTransaksi(listTransaksi.filter(lolosFilter));
+  tabelPengeluaran.innerHTML = "";
+  let totalHarga = 0;
+
+  if (filtered.length === 0) {
+    const adaFilter = filterHari.value || filterPekan.value || filterKatInput.value || filterBarangInput.value || searchQuery;
+    const pesan = adaFilter
+      ? "Tidak ada transaksi yang cocok dengan filter."
+      : activeMonth === getBulanIni()
+        ? "Belum ada transaksi bulan ini. Ketuk tombol + untuk mencatat."
+        : "Tidak ada transaksi di bulan ini.";
+    tabelPengeluaran.innerHTML = `<tr class="tx-msg"><td colspan="4" class="p-6 text-center text-slate-400">${pesan}</td></tr>`;
+  } else if (currentSortType !== "default" && currentSortOrder !== "default") {
+    // Sort global aktif (klik header Tanggal / Harga)
+    filtered.forEach((item) => {
+      totalHarga += item.harga;
+      tabelPengeluaran.appendChild(buatBaris(item));
+    });
+  } else {
+    // Default: kelompokkan per tanggal
+    const grup = new Map();
+    filtered.forEach((item) => {
+      totalHarga += item.harga;
+      if (!grup.has(item.tanggal)) grup.set(item.tanggal, []);
+      grup.get(item.tanggal).push(item);
+    });
+
+    grup.forEach((items, tanggal) => {
+      const subTotal = items.reduce((sum, it) => sum + it.harga, 0);
+      const headerTr = document.createElement("tr");
+      headerTr.className = "tx-date-row";
+      headerTr.innerHTML = `
+        <td colspan="4" class="date-head bg-slate-200/80 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200">
+          <span><i class="fa-regular fa-calendar-days mr-1.5 text-brand-500"></i>${formatTanggalReadable(tanggal)}</span>
+          <span class="whitespace-nowrap">${items.length} item, ${formatHargaK(subTotal)}</span>
+        </td>
+      `;
+      tabelPengeluaran.appendChild(headerTr);
+      items.forEach((item) => tabelPengeluaran.appendChild(buatBaris(item)));
+    });
+  }
+
+  totalHargaTampil.textContent = `Rp ${totalHarga.toLocaleString("id-ID")}`;
+  itemCount.textContent = `${filtered.length} item`;
+}
+
+btnResetFilter.addEventListener("click", () => {
+  filterPekan.value = "";
+  filterHari.value = "";
+  applyFilterHariRange();
+  searchTx.value = "";
+  searchQuery = "";
+
+  filterKatInput.value = "";
+  selectedKatText.textContent = "Semua Kategori";
+  selectedKatText.classList.add("text-slate-400");
+
+  filterBarangInput.value = "";
+  selectedBarangFilterText.textContent = "Semua Barang";
+  selectedBarangFilterText.classList.add("text-slate-400");
+
+  // Reset status sort global
+  currentSortType = "default";
+  currentSortOrder = "default";
+  sortTanggalIcon.className = "fa-solid fa-sort text-[10px] text-slate-400";
+  sortHargaIcon.className = "fa-solid fa-sort text-[10px] text-slate-400";
+
+  closeAllDropdowns();
+  updateFilterOptions();
+  renderTabel();
+});
+
+let currentSortOrder = "default"; // "default" (sesuai tanggal/default), "asc" (terendah ke tertinggi), "desc" (tertinggi ke terendah)
+let currentSortType = "default";
+btnSortTanggal.addEventListener("click", () => {
+  // Reset ikon harga
+  sortHargaIcon.className = "fa-solid fa-sort text-[10px] text-slate-400";
+
+  if (currentSortType !== "tanggal" || currentSortOrder === "default") {
+    currentSortType = "tanggal";
+    currentSortOrder = "desc"; // Default klik pertama: Terbaru ke terlama
+    sortTanggalIcon.className =
+      "fa-solid fa-sort-down text-[11px] text-brand-500";
+  } else if (currentSortOrder === "desc") {
+    currentSortOrder = "asc"; // Klik kedua: Terlama ke terbaru
+    sortTanggalIcon.className =
+      "fa-solid fa-sort-up text-[11px] text-brand-500";
+  } else {
+    currentSortType = "default";
+    currentSortOrder = "default";
+    sortTanggalIcon.className = "fa-solid fa-sort text-[10px] text-slate-400";
+  }
+  renderTabel();
+});
+
+// Event Listener Sort Harga (Global)
+btnSortHarga.addEventListener("click", () => {
+  // Reset ikon tanggal
+  sortTanggalIcon.className = "fa-solid fa-sort text-[10px] text-slate-400";
+
+  if (currentSortType !== "harga" || currentSortOrder === "default") {
+    currentSortType = "harga";
+    currentSortOrder = "asc"; // Default klik pertama: Termurah ke termahal
+    sortHargaIcon.className = "fa-solid fa-sort-up text-[11px] text-brand-500";
+  } else if (currentSortOrder === "asc") {
+    currentSortOrder = "desc"; // Klik kedua: Termahal ke termurah
+    sortHargaIcon.className =
+      "fa-solid fa-sort-down text-[11px] text-brand-500";
+  } else {
+    currentSortType = "default";
+    currentSortOrder = "default";
+    sortHargaIcon.className = "fa-solid fa-sort text-[10px] text-slate-400";
+  }
+  renderTabel();
+});
+
+// Fungsi untuk menangani klik pada baris tabel (Edit / Hapus) - satu pendengar untuk semua baris
+let suppressClickUntil = 0;
+
+function setupTableClickHandlers() {
+  tabelPengeluaran.addEventListener("click", (e) => {
+    if (Date.now() < suppressClickUntil) return;
+    const row = e.target.closest("tr[data-id]");
+    if (!row) return;
+    const item = listTransaksi.find((t) => t.id === row.getAttribute("data-id"));
+    if (!item) return;
+
+    Swal.fire({
+      title: "Kelola Transaksi",
+      html: `
+        <div class="text-left text-xs space-y-1 mb-2 text-slate-600 dark:text-slate-300">
+          <p><b>Barang:</b> ${esc(item.namaBarang)}</p>
+          <p><b>Kategori:</b> ${esc(item.kategori)}</p>
+          <p><b>Harga:</b> ${formatRp(item.harga)}</p>
+          <p><b>Tanggal:</b> ${esc(item.tanggal)}</p>
+        </div>
+      `,
+      showDenyButton: true,
+      showCancelButton: true,
+      confirmButtonText: '<i class="fa-solid fa-pen-to-square"></i> Edit',
+      denyButtonText: '<i class="fa-solid fa-trash"></i> Hapus',
+      cancelButtonText: "Batal",
+      confirmButtonColor: "#3b82f6",
+      denyButtonColor: "#ef4444",
+      cancelButtonColor: "#64748b",
+      customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+    }).then((result) => {
+      if (result.isConfirmed) {
+        bukaFormEdit(item);
+      } else if (result.isDenied) {
+        hapusTransaksi(item.id, { konfirmasi: false });
+      }
+    });
+  });
+
+  setupSwipeHapus();
+}
+
+// Geser baris ke kiri untuk menghapus (ada tombol "Urungkan" setelahnya)
+function setupSwipeHapus() {
+  const AMBANG = 90;
+  let swipe = null;
+
+  const reset = () => {
+    if (swipe) {
+      swipe.tr.style.transform = "";
+      swipe.tr.classList.remove("swiping", "swipe-armed");
+    }
+    swipe = null;
+  };
+
+  tabelPengeluaran.addEventListener(
+    "touchstart",
+    (e) => {
+      const tr = e.target.closest("tr[data-id]");
+      if (!tr || e.touches.length !== 1) return;
+      swipe = { tr, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, aktif: false };
+    },
+    { passive: true },
+  );
+
+  tabelPengeluaran.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!swipe) return;
+      const dx = e.touches[0].clientX - swipe.x;
+      const dy = e.touches[0].clientY - swipe.y;
+      if (!swipe.aktif) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+          swipe = null; // gerakan vertikal = scroll biasa
+          return;
+        }
+        if (dx < -10 && Math.abs(dx) > Math.abs(dy)) {
+          swipe.aktif = true;
+          swipe.tr.classList.add("swiping");
+        } else {
+          return;
+        }
+      }
+      swipe.dx = Math.min(0, dx);
+      swipe.tr.style.transform = `translateX(${swipe.dx}px)`;
+      swipe.tr.classList.toggle("swipe-armed", swipe.dx < -AMBANG);
+    },
+    { passive: true },
+  );
+
+  tabelPengeluaran.addEventListener("touchend", () => {
+    if (!swipe) return;
+    const { tr, aktif, dx } = swipe;
+    const id = tr.getAttribute("data-id");
+    const terpicu = aktif && dx < -AMBANG;
+    if (aktif) suppressClickUntil = Date.now() + 400;
+    reset();
+    if (terpicu) hapusTransaksi(id, { konfirmasi: false });
+  });
+
+  tabelPengeluaran.addEventListener("touchcancel", reset);
+}
+
+async function hapusTransaksi(id, { konfirmasi = true } = {}) {
+  const item = listTransaksi.find((t) => t.id === id);
+  if (!item) return;
+
+  if (konfirmasi) {
+    const confirmHapus = await Swal.fire({
+      title: "Hapus Transaksi?",
+      html: `
+        <div class="text-left text-xs space-y-1.5 my-3 p-3 bg-slate-100 dark:bg-slate-800/80 rounded-xl text-slate-600 dark:text-slate-300">
+          <p><b>Tanggal:</b> ${esc(item.tanggal)}</p>
+          <p><b>Nama Barang:</b> <span class="capitalize">${esc(item.namaBarang)}</span></p>
+          <p><b>Kategori:</b> ${esc(item.kategori)}</p>
+          <p><b>Harga:</b> ${formatRp(item.harga)}</p>
+        </div>
+      `,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Ya, Hapus",
+      cancelButtonText: "Batal",
+      confirmButtonColor: "#ef4444",
+      cancelButtonColor: "#64748b",
+      customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+    });
+    if (!confirmHapus.isConfirmed) return;
+  }
+
+  const salinan = { ...item };
+  delete salinan.id;
+
+  deleteDoc(doc(db, "pengeluaran", id)).catch((error) => {
+    console.error("Gagal menghapus:", error);
+    toast("Gagal menghapus transaksi.", "error");
+  });
+
+  showSnackbar(`${item.namaBarang} dihapus.`, {
+    label: "Urungkan",
+    duration: 6000,
+    onClick: () => {
+      setDoc(doc(db, "pengeluaran", id), salinan).catch((error) => {
+        console.error("Gagal mengurungkan:", error);
+        toast("Gagal mengembalikan transaksi.", "error");
+      });
+    },
+  });
+}
+
+async function bukaFormEdit(item) {
+  const now = new Date();
+  const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
+  const { value: formValues } = await Swal.fire({
+    title: "Edit Transaksi",
+    html: `
+      <div class="text-left space-y-3 text-xs">
+        <!-- Tanggal -->
+        <div>
+          <label class="block font-medium mb-1 text-slate-500 dark:text-slate-400">Tanggal</label>
+          <input type="date" id="swalEditTanggal" max="${todayLocal}" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500" value="${item.tanggal}">
+        </div>
+
+        <!-- Nama Barang dengan Dropdown & Pencarian -->
+        <div class="relative">
+          <label class="block font-medium mb-1 text-slate-500 dark:text-slate-400">Nama Barang</label>
+          <div id="swalDropdownTrigger" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs flex justify-between items-center cursor-pointer select-none">
+            <span id="swalSelectedBarang" class="capitalize font-medium text-slate-800 dark:text-slate-100">${esc(item.namaBarang)}</span>
+            <i id="swalChevronBarang" class="fa-solid fa-chevron-down text-[10px] text-slate-400 transition-transform duration-200"></i>
+          </div>
+          <input type="hidden" id="swalEditBarang" value="${esc(item.namaBarang)}">
+          
+          <div id="swalDropdownPanel" class="sheet-panel hidden absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-50 p-2 space-y-2 backdrop-blur-md">
+            <div class="relative px-1 pt-1">
+              <i class="fa-solid fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400"></i>
+              <input type="text" id="swalSearchBarang" placeholder="Cari atau ketik barang baru..." class="w-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 rounded-xl pl-9 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 text-slate-800 dark:text-slate-100">
+            </div>
+            <div id="swalBarangListContainer" class="max-h-40 overflow-y-auto space-y-1 py-1 px-1 text-left"></div>
+          </div>
+        </div>
+
+        <!-- Kategori dengan Dropdown & Pencarian -->
+        <div class="relative">
+          <label class="block font-medium mb-1 text-slate-500 dark:text-slate-400">Kategori</label>
+          <div id="swalKatTrigger" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs flex justify-between items-center cursor-pointer select-none">
+            <span id="swalSelectedKat" class="font-medium text-slate-800 dark:text-slate-100">${esc(item.kategori)}</span>
+            <i id="swalChevronKat" class="fa-solid fa-chevron-down text-[10px] text-slate-400 transition-transform duration-200"></i>
+          </div>
+          <input type="hidden" id="swalEditKategori" value="${esc(item.kategori)}">
+
+          <div id="swalKatPanel" class="sheet-panel hidden absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-50 p-2 space-y-2 backdrop-blur-md">
+            <div class="relative px-1 pt-1">
+              <i class="fa-solid fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400"></i>
+              <input type="text" id="swalSearchKat" placeholder="Cari kategori..." class="w-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 rounded-xl pl-9 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 text-slate-800 dark:text-slate-100">
+            </div>
+            <div id="swalKatListContainer" class="max-h-40 overflow-y-auto space-y-1 py-1 px-1 text-left"></div>
+          </div>
+        </div>
+
+        <!-- Harga dengan Tombol 000 -->
+        <div>
+          <label class="block font-medium mb-1 text-slate-500 dark:text-slate-400">Harga (Rp)</label>
+          <div class="flex gap-2">
+            <input type="number" inputmode="numeric" id="swalEditHarga" min="0" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500" value="${item.harga}">
+            <button type="button" id="swalBtnThousand" class="bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 font-bold px-3.5 rounded-xl text-xs transition active:scale-95 text-slate-700 dark:text-slate-200">000</button>
+          </div>
+        </div>
+      </div>
+    `,
+    focusConfirm: false,
+    showCancelButton: true,
+    confirmButtonText: "Simpan Perubahan",
+    cancelButtonText: "Batal",
+    confirmButtonColor: "#3b82f6",
+    cancelButtonColor: "#64748b",
+    customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+    didOpen: () => {
+      // Logic Dropdown Barang di dalam Modal SweetAlert2
+      const trigBarang = document.getElementById("swalDropdownTrigger");
+      const panelBarang = document.getElementById("swalDropdownPanel");
+      const chevBarang = document.getElementById("swalChevronBarang");
+      const inpBarang = document.getElementById("swalEditBarang");
+      const txtBarang = document.getElementById("swalSelectedBarang");
+      const searchB = document.getElementById("swalSearchBarang");
+      const listContB = document.getElementById("swalBarangListContainer");
+
+      // Logic Dropdown Kategori di dalam Modal SweetAlert2
+      const trigKat = document.getElementById("swalKatTrigger");
+      const panelKat = document.getElementById("swalKatPanel");
+      const chevKat = document.getElementById("swalChevronKat");
+      const inpKat = document.getElementById("swalEditKategori");
+      const txtKat = document.getElementById("swalSelectedKat");
+      const searchK = document.getElementById("swalSearchKat");
+      const listContK = document.getElementById("swalKatListContainer");
+
+      // Tombol 000
+      const btn000 = document.getElementById("swalBtnThousand");
+      const inputHrg = document.getElementById("swalEditHarga");
+
+      btn000.addEventListener("click", () => {
+        let val = parseInt(inputHrg.value) || 0;
+        inputHrg.value = val === 0 ? 1000 : val * 1000;
+      });
+
+      function renderSwalBarang(filter = "") {
+        listContB.innerHTML = "";
+        const fLower = filter.toLowerCase();
+        let hasRes = false;
+
+        for (const [kat, barangs] of Object.entries(masterBarang)) {
+          barangs.forEach((b) => {
+            if (b.toLowerCase().includes(fLower)) {
+              hasRes = true;
+              const div = document.createElement("div");
+              div.className = "px-3 py-1.5 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex justify-between items-center transition text-slate-700 dark:text-slate-200";
+              div.innerHTML = `<span class="capitalize font-medium">${esc(b)}</span><span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400">${esc(kat)}</span>`;
+              div.addEventListener("click", () => {
+                inpBarang.value = b;
+                txtBarang.textContent = b;
+                panelBarang.classList.add("hidden");
+                chevBarang.classList.remove("rotate-180");
+              });
+              listContB.appendChild(div);
+            }
+          });
+        }
+
+        if (filter !== "") {
+          const manualDiv = document.createElement("div");
+          manualDiv.className = "px-3 py-2 text-xs rounded-xl bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 cursor-pointer flex items-center justify-between font-medium border border-brand-200 dark:border-brand-900";
+          manualDiv.innerHTML = `<span>Tambah "${esc(filter)}"</span><i class="fa-solid fa-plus"></i>`;
+          manualDiv.addEventListener("click", () => {
+            inpBarang.value = filter;
+            txtBarang.textContent = filter;
+            panelBarang.classList.add("hidden");
+            chevBarang.classList.remove("rotate-180");
+          });
+          listContB.prepend(manualDiv);
+        }
+      }
+
+      function renderSwalKat(filter = "") {
+        listContK.innerHTML = "";
+        const fLower = filter.toLowerCase();
+        let hasRes = false;
+
+        daftarKategori.forEach((k) => {
+          if (k.toLowerCase().includes(fLower)) {
+            hasRes = true;
+            const div = document.createElement("div");
+            div.className = "px-3 py-1.5 text-xs rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer font-medium text-slate-700 dark:text-slate-200 transition";
+            div.textContent = k;
+            div.addEventListener("click", () => {
+              inpKat.value = k;
+              txtKat.textContent = k;
+              panelKat.classList.add("hidden");
+              chevKat.classList.remove("rotate-180");
+            });
+            listContK.appendChild(div);
+          }
+        });
+
+        if (filter !== "") {
+          const manualDiv = document.createElement("div");
+          manualDiv.className = "px-3 py-2 text-xs rounded-xl bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 cursor-pointer flex items-center justify-between font-medium border border-brand-200 dark:border-brand-900";
+          manualDiv.innerHTML = `<span>Tambah "${esc(filter)}"</span><i class="fa-solid fa-plus"></i>`;
+          manualDiv.addEventListener("click", () => {
+            if (!daftarKategori.includes(filter)) daftarKategori.push(filter);
+            inpKat.value = filter;
+            txtKat.textContent = filter;
+            panelKat.classList.add("hidden");
+            chevKat.classList.remove("rotate-180");
+          });
+          listContK.prepend(manualDiv);
+        }
+      }
+
+      trigBarang.addEventListener("click", (e) => {
+        e.stopPropagation();
+        panelKat.classList.add("hidden");
+        const isOpen = !panelBarang.classList.contains("hidden");
+        panelBarang.classList.toggle("hidden", isOpen);
+        chevBarang.classList.toggle("rotate-180", !isOpen);
+        if (!isOpen) { searchB.value = ""; renderSwalBarang(""); searchB.focus(); }
+      });
+
+      searchB.addEventListener("input", (e) => renderSwalBarang(e.target.value.trim()));
+
+      trigKat.addEventListener("click", (e) => {
+        e.stopPropagation();
+        panelBarang.classList.add("hidden");
+        const isOpen = !panelKat.classList.contains("hidden");
+        panelKat.classList.toggle("hidden", isOpen);
+        chevKat.classList.toggle("rotate-180", !isOpen);
+        if (!isOpen) { searchK.value = ""; renderSwalKat(""); searchK.focus(); }
+      });
+
+      searchK.addEventListener("input", (e) => renderSwalKat(e.target.value.trim()));
+
+      document.addEventListener("click", () => {
+        panelBarang.classList.add("hidden");
+        panelKat.classList.add("hidden");
+        chevBarang.classList.remove("rotate-180");
+        chevKat.classList.remove("rotate-180");
+      });
+    },
+    preConfirm: () => {
+      return {
+        tanggal: document.getElementById("swalEditTanggal").value,
+        namaBarang: document.getElementById("swalEditBarang").value.trim(),
+        kategori: document.getElementById("swalEditKategori").value.trim(),
+        harga: parseFloat(document.getElementById("swalEditHarga").value) || 0,
+      };
+    },
+  });
+
+  if (formValues) {
+    if (!formValues.namaBarang || !formValues.kategori || formValues.harga <= 0) {
+      Swal.fire("Peringatan", "Semua kolom harus diisi dengan benar!", "warning");
+      return;
+    }
+
+    if (!daftarKategori.some((k) => k.toLowerCase() === formValues.kategori.toLowerCase())) {
+      daftarKategori.push(formValues.kategori);
+    }
+
+    updateDoc(doc(db, "pengeluaran", item.id), {
+      tanggal: formValues.tanggal,
+      namaBarang: formValues.namaBarang,
+      kategori: formValues.kategori,
+      harga: formValues.harga,
+    }).catch((error) => {
+      console.error("Gagal memperbarui:", error);
+      toast("Gagal menyimpan perubahan.", "error");
+    });
+    toast("Perubahan disimpan.");
+  }
+}
+
+// ==========================================
+// 6. EXPORT TO CSV (SESUAI TAMPILAN TABEL AKTIF)
+// ==========================================
+
+// Mengambil data transaksi yang sedang aktif tampil di tabel (termasuk bulan, filter & sort)
+function getActiveTableData() {
+  return urutkanTransaksi(listTransaksi.filter(lolosFilter));
+}
+
+// Helper untuk membuat nama file CSV yang deskriptif sesuai filter aktif
+function generateCsvFilename() {
+  const parts = ["pengeluaran", activeMonth];
+
+  if (filterHari.value) {
+    parts.push(filterHari.value);
+  } else if (filterPekan.value) {
+    parts.push(`pekan-${filterPekan.value}`);
+  }
+
+  if (filterKatInput.value) {
+    parts.push(filterKatInput.value.toLowerCase().replace(/\s+/g, "-"));
+  }
+  if (filterBarangInput.value) {
+    parts.push(filterBarangInput.value.toLowerCase().replace(/\s+/g, "-"));
+  }
+
+  return `${parts.join("_")}.csv`;
+}
+
+// Helper untuk escape nilai sel CSV agar aman jika mengandung koma atau tanda kutip
+function escapeCsvCell(value) {
+  const str = String(value ?? "");
+  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+// Event Listener Tombol Export CSV dengan Konfirmasi SweetAlert2
+btnExportCsv.addEventListener("click", async () => {
+  const activeData = getActiveTableData();
+
+  if (activeData.length === 0) {
+    Swal.fire({
+      icon: "info",
+      title: "Data Kosong",
+      text: "Tidak ada transaksi pada tampilan tabel saat ini untuk di-export.",
+      confirmButtonColor: "#3b82f6",
+      customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+    });
+    return;
+  }
+
+  const totalNominal = activeData.reduce((sum, item) => sum + item.harga, 0);
+  const fileName = generateCsvFilename();
+
+  // Rangkuman filter aktif untuk ditampilkan di konfirmasi
+  const filterInfo = [];
+  if (filterHari.value) filterInfo.push(`Tanggal: <b>${formatTanggalShort(filterHari.value)}</b>`);
+  else if (filterPekan.value) filterInfo.push(`Pekan: <b>Pekan ${filterPekan.value}</b>`);
+  if (filterKatInput.value) filterInfo.push(`Kategori: <b>${esc(filterKatInput.value)}</b>`);
+  if (filterBarangInput.value) filterInfo.push(`Barang: <b>${esc(filterBarangInput.value)}</b>`);
+  if (searchQuery) filterInfo.push(`Cari: <b>${esc(searchQuery)}</b>`);
+
+  const filterBadgeHtml =
+    filterInfo.length > 0
+      ? `<p class="pt-1 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400">Filter aktif: ${filterInfo.join(" • ")}</p>`
+      : `<p class="pt-1 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400">Filter: Semua transaksi pada bulan terpilih</p>`;
+
+  const confirmExport = await Swal.fire({
+    title: "Export ke CSV?",
+    html: `
+      <div class="text-left text-xs space-y-1.5 my-3 p-3 bg-slate-100 dark:bg-slate-800/80 rounded-xl text-slate-600 dark:text-slate-300">
+        <p><b>Jumlah Baris:</b> ${activeData.length} transaksi</p>
+        <p><b>Total Nominal:</b> Rp ${totalNominal.toLocaleString("id-ID")}</p>
+        <p><b>Nama File:</b> <span class="font-mono text-[11px] text-brand-600 dark:text-brand-400">${fileName}</span></p>
+        ${filterBadgeHtml}
+      </div>
+    `,
+    icon: "question",
+    showCancelButton: true,
+    confirmButtonText: '<i class="fa-solid fa-download mr-1"></i> Download CSV',
+    cancelButtonText: "Batal",
+    confirmButtonColor: "#10b981",
+    cancelButtonColor: "#64748b",
+    customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+  });
+
+  if (confirmExport.isConfirmed) {
+    // Sesuaikan header dengan urutan kolom A s.d. G
+    const headers = [
+      "item",
+      "amount",
+      "date (dd/mm/yyyy)",
+      "category_title",
+      "category_type",
+      "subcategory_title",
+      "note",
+    ];
+
+    const rows = activeData.map((item) => [
+      item.namaBarang.charAt(0).toUpperCase() + item.namaBarang.slice(1), // A: item
+      item.harga,                                                         // B: amount
+      formatTanggalDDMMYYYY(item.tanggal),                                // C: date (dd/mm/yyyy)
+      item.kategori,                                                      // D: category_title
+      "Expense",                                                          // E: category_type
+      "",                                                                 // F: subcategory_title
+      "",                                                                 // G: note
+    ]);
+
+    const csvContent = [
+      headers.map(escapeCsvCell).join(","),
+      ...rows.map((r) => r.map(escapeCsvCell).join(",")),
+    ].join("\r\n");
+
+    const blob = new Blob(["\uFEFF" + csvContent], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", fileName);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    Swal.fire({
+      icon: "success",
+      title: "Berhasil Diunduh!",
+      text: `File ${fileName} siap diimpor.`,
+      timer: 1600,
+      showConfirmButton: false,
+      customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+    });
+  }
+});
+
+
+// ==========================================
+// 7. FITUR TAMBAHAN: BULAN, RINGKASAN, ANGGARAN, FAVORIT, FORM SHEET
+// ==========================================
+
+// Rentang pilihan tanggal di filter hari mengikuti bulan aktif
+function applyFilterHariRange() {
+  const r = getRentangBulan(activeMonth);
+  filterHari.min = r.min;
+  filterHari.max = r.max;
+}
+
+function updateMonthUI() {
+  monthLabel.textContent = parseLocalDate(`${activeMonth}-01`).toLocaleDateString("id-ID", {
+    month: "long",
+    year: "numeric",
+  });
+  btnNextMonth.disabled = activeMonth >= getBulanIni();
+  applyFilterHariRange();
+}
+
+function setActiveMonth(ym) {
+  if (ym > getBulanIni()) return;
+  activeMonth = ym;
+  btnResetFilter.click(); // kosongkan filter bulan sebelumnya + render ulang tabel
+  updateMonthUI();
+  renderRingkasan();
+}
+
+// Anggaran bulanan disimpan di perangkat ini (localStorage)
+const BUDGET_KEY = "sakutrack_budget";
+function getBudget() {
+  try {
+    return Number(localStorage.getItem(BUDGET_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
+function setBudget(n) {
+  try {
+    if (n > 0) localStorage.setItem(BUDGET_KEY, String(n));
+    else localStorage.removeItem(BUDGET_KEY);
+  } catch {
+    /* penyimpanan tidak tersedia */
+  }
+}
+
+async function bukaFormAnggaran() {
+  const sekarang = getBudget();
+  const res = await Swal.fire({
+    title: "Anggaran bulanan",
+    text: "Batas pengeluaran per bulan. Disimpan di perangkat ini.",
+    input: "text",
+    inputValue: sekarang ? sekarang.toLocaleString("id-ID") : "",
+    inputPlaceholder: "Contoh: 3.000.000",
+    inputAttributes: { inputmode: "numeric", autocomplete: "off" },
+    showCancelButton: true,
+    showDenyButton: sekarang > 0,
+    confirmButtonText: "Simpan",
+    denyButtonText: "Hapus anggaran",
+    cancelButtonText: "Batal",
+    confirmButtonColor: "#3b82f6",
+    denyButtonColor: "#ef4444",
+    cancelButtonColor: "#64748b",
+    customClass: { popup: "rounded-3xl dark:bg-slate-900 dark:text-slate-100" },
+    preConfirm: (v) => {
+      const n = Number(String(v).replace(/\D/g, ""));
+      if (n <= 0) {
+        Swal.showValidationMessage("Isi nominal lebih dari 0.");
+        return false;
+      }
+      return n;
+    },
+  });
+  if (res.isConfirmed) setBudget(res.value);
+  else if (res.isDenied) setBudget(0);
+  else return;
+  renderRingkasan();
+}
+
+// Ringkasan bulan aktif (tidak terpengaruh filter tabel)
+function renderRingkasan() {
+  const bulanData = listTransaksi.filter((t) => t.tanggal && t.tanggal.startsWith(activeMonth));
+  const total = bulanData.reduce((s, t) => s + (t.harga || 0), 0);
+  const isNow = activeMonth === getBulanIni();
+  const hariBerjalan = isNow ? new Date().getDate() : jumlahHari(activeMonth);
+  const sisaHari = isNow ? jumlahHari(activeMonth) - hariBerjalan + 1 : 0;
+
+  // Anggaran
+  const budget = getBudget();
+  if (budget > 0) {
+    const pct = (total / budget) * 100;
+    budgetBar.style.width = `${Math.min(pct, 100)}%`;
+    budgetBar.style.background = pct >= 100 ? "#ef4444" : pct >= 75 ? "#f59e0b" : "#10b981";
+    let teks = `${formatRingkas(total)} dari ${formatRingkas(budget)} (${Math.round(pct)}%). `;
+    if (total > budget) teks += `Lewat ${formatRingkas(total - budget)}.`;
+    else if (isNow && sisaHari > 0)
+      teks += `Sisa ${formatRingkas(budget - total)}, sekitar ${formatRingkas((budget - total) / sisaHari)} per hari.`;
+    else teks += `Sisa ${formatRingkas(budget - total)}.`;
+    budgetText.textContent = teks;
+  } else {
+    budgetBar.style.width = "0%";
+    budgetText.textContent = 'Belum ada anggaran. Ketuk "Atur" untuk menetapkan batas bulanan.';
+  }
+
+  // Rata-rata per hari
+  statAvg.textContent = bulanData.length ? formatRingkas(total / hariBerjalan) : "-";
+
+  // Kategori terbesar
+  const perKat = {};
+  bulanData.forEach((t) => {
+    const k = t.kategori || "Lainnya";
+    perKat[k] = (perKat[k] || 0) + (t.harga || 0);
+  });
+  const top = Object.entries(perKat).sort((a, b) => b[1] - a[1])[0];
+  statTopKat.textContent = top ? `${top[0]} ${Math.round((top[1] / total) * 100)}%` : "-";
+  statTopKat.title = top ? `${top[0]}: ${formatRp(top[1])}` : "";
+
+  // Dibanding bulan lalu (bulan berjalan dibandingkan sampai tanggal yang sama)
+  const prev = geserBulan(activeMonth, -1);
+  const batasHari = isNow ? hariBerjalan : 31;
+  const prevTotal = listTransaksi
+    .filter((t) => t.tanggal && t.tanggal.startsWith(prev) && Number(t.tanggal.slice(8, 10)) <= batasHari)
+    .reduce((s, t) => s + (t.harga || 0), 0);
+  statDeltaLabel.textContent = isNow ? `vs bulan lalu (s/d tgl ${hariBerjalan})` : "vs bulan lalu";
+  statDelta.className = "stat-val";
+  if (prevTotal > 0 && total > 0) {
+    const d = ((total - prevTotal) / prevTotal) * 100;
+    const arah = d > 0 ? "up" : d < 0 ? "down" : "right";
+    statDelta.innerHTML = `<i class="fa-solid fa-arrow-${arah} text-[10px]"></i> ${Math.abs(Math.round(d))}%`;
+    if (d > 0) statDelta.classList.add("text-rose-500");
+    else if (d < 0) statDelta.classList.add("text-emerald-500");
+  } else {
+    statDelta.textContent = "-";
+  }
+}
+
+// Chip "Cepat isi": barang yang paling sering dibeli dalam 120 hari terakhir
+function renderFavorit() {
+  const batas = new Date();
+  batas.setDate(batas.getDate() - 120);
+  const batasStr = toYMD(batas);
+  const peta = new Map();
+
+  listTransaksi.forEach((t) => {
+    if (!t.namaBarang || !t.tanggal || t.tanggal < batasStr) return;
+    const key = t.namaBarang.toLowerCase();
+    const cur = peta.get(key) || { nama: t.namaBarang, kategori: t.kategori || "Lainnya", harga: t.harga, tanggal: t.tanggal, n: 0 };
+    cur.n++;
+    if (t.tanggal >= cur.tanggal) {
+      cur.tanggal = t.tanggal;
+      cur.harga = t.harga;
+      cur.kategori = t.kategori || cur.kategori;
+    }
+    peta.set(key, cur);
+  });
+
+  const daftar = [...peta.values()]
+    .sort((a, b) => b.n - a.n || b.tanggal.localeCompare(a.tanggal))
+    .slice(0, 8);
+
+  favWrap.classList.toggle("hidden", daftar.length === 0);
+  favContainer.innerHTML = "";
+  daftar.forEach((f) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "fav-chip";
+    btn.innerHTML = `<span class="font-medium capitalize">${esc(f.nama)}</span><span class="fav-price">${formatRingkas(f.harga)}</span>`;
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectBarang(f.nama, f.kategori);
+      setHargaValue(f.harga);
+      hargaInput.focus();
+    });
+    favContainer.appendChild(btn);
+  });
+}
+
+// Form tambah transaksi sebagai lembar yang naik dari bawah
+function openFormSheet() {
+  formSection.classList.add("open");
+  formBackdrop.classList.remove("hidden");
+  document.body.classList.add("no-scroll");
+}
+
+function closeFormSheet() {
+  closeAllDropdowns();
+  formSection.classList.remove("open");
+  formBackdrop.classList.add("hidden");
+  document.body.classList.remove("no-scroll");
+}
+
+function updateNetBadge() {
+  netBadge.classList.toggle("hidden", navigator.onLine);
+}
+
+function setupAppExtras() {
+  // Status koneksi
+  updateNetBadge();
+  window.addEventListener("online", updateNetBadge);
+  window.addEventListener("offline", updateNetBadge);
+
+  // Navigasi bulan
+  updateMonthUI();
+  btnPrevMonth.addEventListener("click", () => setActiveMonth(geserBulan(activeMonth, -1)));
+  btnNextMonth.addEventListener("click", () => setActiveMonth(geserBulan(activeMonth, 1)));
+  monthLabel.addEventListener("click", () => setActiveMonth(getBulanIni()));
+
+  // Pencarian riwayat
+  searchTx.addEventListener("input", () => {
+    searchQuery = searchTx.value.trim().toLowerCase();
+    renderTabel();
+  });
+
+  // Form sheet
+  fabAdd.addEventListener("click", openFormSheet);
+  btnCloseForm.addEventListener("click", closeFormSheet);
+  formBackdrop.addEventListener("click", closeFormSheet);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && formSection.classList.contains("open")) closeFormSheet();
+  });
+
+  // Chip nominal cepat (+5k, +10k, ...)
+  document.querySelectorAll("[data-add-harga]").forEach((btn) => {
+    btn.addEventListener("click", () => setHargaValue(getHargaValue() + Number(btn.dataset.addHarga)));
+  });
+
+  // Anggaran
+  btnSetBudget.addEventListener("click", bukaFormAnggaran);
+
+  // Klik & geser pada baris riwayat
+  setupTableClickHandlers();
+  renderRingkasan();
+
+  // PWA: bisa dipasang di layar utama & tetap terbuka saat offline
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch((err) => console.warn("Service worker gagal:", err));
+  }
+}
