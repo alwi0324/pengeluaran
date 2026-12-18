@@ -868,6 +868,61 @@ function formatTanggalTanpaTahun(dateStr) {
   return `${day}/${month}`; // Hasil: "3/12"
 }
 
+// Helper untuk mengembalikan modal ke tampilan grafik normal
+function resetChartDetailView() {
+  if (typeof categoryDetailView !== "undefined" && categoryDetailView) {
+    categoryDetailView.classList.add("hidden");
+  }
+  if (typeof chartCanvasWrapper !== "undefined" && chartCanvasWrapper) {
+    chartCanvasWrapper.classList.remove("hidden");
+  }
+}
+
+// Event tombol kembali ke Donut Chart
+if (typeof btnBackToDoughnut !== "undefined" && btnBackToDoughnut) {
+  btnBackToDoughnut.addEventListener("click", () => {
+    resetChartDetailView();
+    renderExpenseChart();
+  });
+}
+
+// Fungsi menampilkan tabel rincian item untuk kategori tertentu pada rentang tanggal aktif
+function showCategoryDetailTable(kategori, itemsInRange) {
+  const detailItems = itemsInRange
+    .filter((item) => item.kategori === kategori)
+    .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+
+  const subTotal = detailItems.reduce((sum, item) => sum + item.harga, 0);
+
+  chartCanvasWrapper.classList.add("hidden");
+  categoryDetailView.classList.remove("hidden");
+
+  selectedDetailCategory.textContent = `${kategori} (${formatHargaK(subTotal)})`;
+  modalTotalHarga.textContent = `Rp ${subTotal.toLocaleString("id-ID")}`;
+
+  categoryDetailTbody.innerHTML = "";
+
+  if (detailItems.length === 0) {
+    categoryDetailTbody.innerHTML = `
+      <tr>
+        <td colspan="3" class="p-4 text-center text-slate-400">Tidak ada rincian item.</td>
+      </tr>
+    `;
+    return;
+  }
+
+  detailItems.forEach((item) => {
+    const tr = document.createElement("tr");
+    tr.className = "hover:bg-slate-100/80 dark:hover:bg-slate-800/70 transition";
+    tr.innerHTML = `
+      <td class="py-2 px-2.5 text-slate-500 dark:text-slate-400 whitespace-nowrap">${formatTanggalShort(item.tanggal)}</td>
+      <td class="py-2 px-2.5 font-medium capitalize text-slate-700 dark:text-slate-200">${item.namaBarang}</td>
+      <td class="py-2 px-2.5 text-right font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">${formatHargaK(item.harga)}</td>
+    `;
+    categoryDetailTbody.appendChild(tr);
+  });
+}
+
 // Fungsi Utama Render Chart (Doughnut & Line dengan Filter Rentang Tanggal Modal)
 function renderExpenseChart() {
   resetChartDetailView();
