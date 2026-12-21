@@ -1478,7 +1478,7 @@ function formatTanggalReadable(dateStr) {
   if (!dateStr) return "";
   const options = { weekday: "long", year: "numeric", month: "long", day: "numeric" };
   const dateObj = parseLocalDate(dateStr);
-  return dateObj.toLocaleDateString("id-ID", options);
+  return dateObj.toLocaleDateString("id-ID", options).replace(/^minggu(?=,)/i, "Ahad");;
 }
 
 // Helper untuk mengubah "YYYY-MM-DD" menjadi "DD/MM/YYYY" (contoh: "2026-01-26" -> "26/01/2026")
