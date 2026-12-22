@@ -1594,7 +1594,7 @@ function getCategoryNeonStyle(kategori) {
 
 // Helper untuk mendeteksi ikon FontAwesome secara cerdas berdasarkan nama kategori
 function getCategoryIcon(kategori) {
-  const katLower = kategori.toLowerCase();
+  const katLower = String(kategori || "").toLowerCase();
 
   if (
     katLower.includes("mandi") ||
@@ -1605,7 +1605,9 @@ function getCategoryIcon(kategori) {
   if (
     katLower.includes("dapur") ||
     katLower.includes("konsumsi") ||
-    katLower.includes("sembako")
+    katLower.includes("sembako") ||
+    katLower.includes("makanan") ||
+    katLower.includes("food")
   )
     return "fa-utensils";
   if (katLower.includes("minum")) return "fa-mug-hot";
@@ -1623,7 +1625,9 @@ function getCategoryIcon(kategori) {
   if (
     katLower.includes("laundry") ||
     katLower.includes("cuci") ||
-    katLower.includes("pakaian")
+    katLower.includes("pakaian") ||
+    katLower.includes("baju") ||
+    katLower.includes("fashion")
   )
     return "fa-shirt";
   if (
@@ -1725,7 +1729,8 @@ function urutkanTransaksi(list) {
 }
 
 function buatBaris(item) {
-  const neon = getCategoryNeonStyle(item.kategori);
+  const neon = getCategoryNeonStyle(item.kategori || "");
+  const ikonKategori = getCategoryIcon(item.kategori || "");
   const nama = item.namaBarang || "";
   const tr = document.createElement("tr");
   tr.setAttribute("data-id", item.id);
@@ -1733,7 +1738,7 @@ function buatBaris(item) {
   tr.innerHTML = `
     <td class="c-tgl text-slate-500 dark:text-slate-400">${formatTanggalShort(item.tanggal)}</td>
     <td class="c-barang font-medium normal-case">${esc(nama.charAt(0).toUpperCase() + nama.slice(1))}</td>
-    <td class="c-kat"><span class="px-2 py-0.5 text-[10px] rounded-full border ${neon.badge}">${esc(item.kategori)}</span></td>
+    <td class="c-kat"><span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] rounded-full border ${neon.badge}"><i class="fa-solid ${ikonKategori}" aria-hidden="true"></i>${esc(item.kategori || "Lainnya")}</span></td>
     <td class="c-cat${getCatatan(item) === "-" ? " kosong" : ""}" title="${esc(getCatatan(item))}">${esc(getCatatan(item))}</td>
     <td class="c-harga font-semibold">${formatHargaK(item.harga)}</td>
   `;
