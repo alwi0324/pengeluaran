@@ -66,8 +66,6 @@ html.dark .theme-sticky-toggle {
   display: inline-block;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(-3px);
-  transition: opacity .18s ease, transform .18s ease, visibility .18s;
   white-space: nowrap;
   border-radius: 999px;
   padding: .25rem .55rem;
@@ -80,7 +78,6 @@ html.dark .theme-sticky-toggle {
 .total-header-value.is-visible {
   opacity: 1;
   visibility: visible;
-  transform: translateY(0);
 }
 html.dark .total-header-value {
   color: #bfdbfe;
@@ -99,4 +96,30 @@ html.dark .total-header-value {
   }
   header { padding-top: calc(.5rem + env(safe-area-inset-top, 0px)); }
   .filter-bar { padding-top: .35rem; }
+}
+
+/* Salinan total yang bergerak dari kartu ke header tabel */
+.total-header-value.total-flyer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 16;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+/* Tema terang: warna total mini senada dengan kartu peach */
+html:not(.dark) .total-header-value {
+  color: #a8431f;
+  background: #fff0e6;
+}
+
+/* Landscape: tombol + (dan panah ke atas) selalu di pojok kanan bawah layar.
+   "body" dipakai agar menang atas <style> di index.html. */
+@media (orientation: landscape) {
+  body .fab-inner {
+    max-width: none;
+    margin: 0;
+    padding-right: calc(1.25rem + env(safe-area-inset-right, 0px));
+  }
 }
