@@ -1594,69 +1594,30 @@ function getCategoryNeonStyle(kategori) {
 
 // Helper untuk mendeteksi ikon FontAwesome secara cerdas berdasarkan nama kategori
 function getCategoryIcon(kategori) {
-  const katLower = String(kategori || "").toLowerCase();
-
-  if (
-    katLower.includes("mandi") ||
-    katLower.includes("toilet") ||
-    katLower.includes("sabun")
-  )
-    return "fa-bath";
-  if (
-    katLower.includes("dapur") ||
-    katLower.includes("konsumsi") ||
-    katLower.includes("sembako") ||
-    katLower.includes("makanan") ||
-    katLower.includes("food")
-  )
-    return "fa-utensils";
-  if (katLower.includes("minum") || katLower.includes("peralatan kopi")) return "fa-mug-hot";
-  if (katLower.includes("makan")) return "fa-bowl-rice";
-  if (katLower.includes("jajan")) return "fa-burger";
-  if (katLower.includes("keluarga")) return "fa-people-group";
-  if (katLower.includes("alwi")) return "fa-baby";
-  if (
-    katLower.includes("transport") ||
-    katLower.includes("bensin") ||
-    katLower.includes("motor") ||
-    katLower.includes("mobil")
-  )
-    return "fa-car";
-  if (
-    katLower.includes("laundry") ||
-    katLower.includes("cuci") ||
-    katLower.includes("pakaian") ||
-    katLower.includes("baju") ||
-    katLower.includes("fashion")
-  )
-    return "fa-shirt";
-  if (
-    katLower.includes("perkakas") ||
-    katLower.includes("rumah") ||
-    katLower.includes("alat")
-  )
-    return "fa-hammer";
-  if (
-    katLower.includes("elektronik") ||
-    katLower.includes("gadget") ||
-    katLower.includes("hp")
-  )
-    return "fa-laptop";
-  if (
-    katLower.includes("kesehatan") ||
-    katLower.includes("obat") ||
-    katLower.includes("dokter")
-  )
-    return "fa-notes-medical";
-  if (
-    katLower.includes("hiburan") ||
-    katLower.includes("game") ||
-    katLower.includes("nonton")
-  )
-    return "fa-gamepad";
-
-  // Default ikon jika kategori baru dan tidak ada keyword yang cocok
-  return "fa-layer-group";
+  const k = String(kategori || "").toLowerCase();
+  // Urutan penting: aturan yang lebih spesifik diletakkan di atas.
+  const aturan = [
+    [/alwi|bayi|anak/, "fa-baby"],
+    [/mandi|toilet|sabun/, "fa-bath"],
+    [/perawatan|skincare|kosmetik|kecantikan/, "fa-spa"],
+    [/minum|kopi/, "fa-mug-hot"],
+    [/jajan|camilan|snack/, "fa-cookie-bite"],
+    [/dapur|bumbu|sayur/, "fa-carrot"],
+    [/pokok|sembako|belanja/, "fa-basket-shopping"],
+    [/makan|konsumsi|food/, "fa-bowl-food"],
+    [/keluarga/, "fa-people-group"],
+    [/transport|bensin|motor|ojek|parkir/, "fa-motorcycle"],
+    [/mobil/, "fa-car"],
+    [/laundry|cuci|pakaian|baju|fashion/, "fa-shirt"],
+    [/rumah tangga|kebersihan/, "fa-broom"],
+    [/perkakas|alat|rumah/, "fa-screwdriver-wrench"],
+    [/elektronik|gadget|\bhp\b/, "fa-mobile-screen"],
+    [/sehat|obat|dokter/, "fa-notes-medical"],
+    [/hiburan|game|nonton/, "fa-gamepad"],
+    [/lain/, "fa-ellipsis"],
+  ];
+  const cocok = aturan.find(([pola]) => pola.test(k));
+  return cocok ? cocok[1] : "fa-tag";
 }
 
 // Helper Format Tanggal ke "d/m/yy" (contoh: 2026-12-01 menjadi 1/12/26)
@@ -1745,15 +1706,67 @@ function buatBaris(item) {
   return tr;
 }
 
-// Total ringkas muncul di header tabel setelah kartu total keluar dari viewport.
+// Total "terbang" dari kartu ke header tabel, mengikuti posisi gulir (bisa maju-mundur).
 function setupStickyTotal() {
   const card = document.getElementById("totalCard");
-  const headerValue = document.getElementById("totalHeaderValue");
-  if (!card || !headerValue || !("IntersectionObserver" in window)) return;
-  const observer = new IntersectionObserver((entries) => {
-    headerValue.classList.toggle("is-visible", !entries[0].isIntersecting);
-  }, { threshold: 0.05 });
-  observer.observe(card);
+  const angka = document.getElementById("totalHargaTampil");
+  const target = document.getElementById("totalHeaderValue");
+  const filterBar = document.getElementById("filterBar");
+  const head = document.querySelector(".tx-table thead");
+  if (!card || !angka || !target || !filterBar || !head) return;
+
+  const terbang = document.createElement("span");
+  terbang.className = "total-header-value is-visible total-flyer";
+  terbang.setAttribute("aria-hidden", "true");
+  document.body.appendChild(terbang);
+
+  const kurangiGerak = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let menunggu = false;
+
+  const gambar = () => {
+    menunggu = false;
+    const garis = filterBar.getBoundingClientRect().bottom;
+    const a = angka.getBoundingClientRect();
+    const lewat = garis - a.top; // > 0 saat angka mulai masuk ke bawah filter
+    // Jarak tempuh, dibatasi sisa gulir agar tetap selesai saat transaksi sedikit
+    const sisa = document.documentElement.scrollHeight - window.innerHeight - (window.scrollY - lewat);
+    const jarak = Math.max(1, Math.min(head.getBoundingClientRect().top - a.top, sisa));
+    let p = Math.min(1, Math.max(0, lewat / jarak));
+    if (kurangiGerak.matches) p = p > 0.5 ? 1 : 0;
+
+    const sampai = p >= 1;
+    target.classList.toggle("is-visible", sampai);
+    angka.style.opacity = String(Math.max(0, 1 - p * 5));
+    if (p <= 0 || sampai) {
+      terbang.style.opacity = "0";
+      return;
+    }
+
+    terbang.textContent = target.textContent;
+    const t = target.getBoundingClientRect();
+    const w = terbang.offsetWidth;
+    const h = terbang.offsetHeight;
+    const e = p * p * (3 - 2 * p); // easing halus di awal dan akhir
+    const skalaAwal = parseFloat(getComputedStyle(angka).fontSize) / parseFloat(getComputedStyle(terbang).fontSize);
+    const skala = skalaAwal + (1 - skalaAwal) * e;
+    const x0 = a.left + (w * skalaAwal) / 2;
+    const y0 = garis + a.height / 2;
+    const x = x0 + (t.left + t.width / 2 - x0) * e;
+    const y = y0 + (t.top + t.height / 2 - y0) * e;
+    terbang.style.opacity = String(Math.min(1, p * 5));
+    terbang.style.transform = `translate3d(${x - w / 2}px, ${y - h / 2}px, 0) scale(${skala})`;
+  };
+
+  const jadwalkan = () => {
+    if (menunggu) return;
+    menunggu = true;
+    requestAnimationFrame(gambar);
+  };
+  window.addEventListener("scroll", jadwalkan, { passive: true });
+  window.addEventListener("resize", jadwalkan);
+  new MutationObserver(jadwalkan).observe(angka, { childList: true, characterData: true, subtree: true });
+  if ("ResizeObserver" in window) new ResizeObserver(jadwalkan).observe(document.body);
+  jadwalkan();
 }
 
 // Render Tabel: Group by Tanggal (Terbaru di Atas) lalu Kategori & Barang A-Z
