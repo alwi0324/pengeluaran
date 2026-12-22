@@ -1610,7 +1610,7 @@ function getCategoryIcon(kategori) {
     katLower.includes("food")
   )
     return "fa-utensils";
-  if (katLower.includes("minum")) return "fa-mug-hot";
+  if (katLower.includes("minum") || katLower.includes("peralatan kopi")) return "fa-mug-hot";
   if (katLower.includes("makan")) return "fa-bowl-rice";
   if (katLower.includes("jajan")) return "fa-burger";
   if (katLower.includes("keluarga")) return "fa-people-group";
@@ -1738,7 +1738,7 @@ function buatBaris(item) {
   tr.innerHTML = `
     <td class="c-tgl text-slate-500 dark:text-slate-400">${formatTanggalShort(item.tanggal)}</td>
     <td class="c-barang font-medium normal-case">${esc(nama.charAt(0).toUpperCase() + nama.slice(1))}</td>
-    <td class="c-kat"><span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] rounded-full border ${neon.badge}"><i class="fa-solid ${ikonKategori}" aria-hidden="true"></i>${esc(item.kategori || "Lainnya")}</span></td>
+    <td class="c-kat"><span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] rounded-full border ${neon.badge}"><i class="fa-solid ${ikonKategori} mr-1" aria-hidden="true"></i>${esc(item.kategori || "Lainnya")}</span></td>
     <td class="c-cat${getCatatan(item) === "-" ? " kosong" : ""}" title="${esc(getCatatan(item))}">${esc(getCatatan(item))}</td>
     <td class="c-harga font-semibold">${formatHargaK(item.harga)}</td>
   `;
