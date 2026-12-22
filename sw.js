@@ -2,7 +2,7 @@
 // File aplikasi sendiri (index.html, app.js, ...) selalu diambil dari internet lebih dulu,
 // jadi hasil deploy terbaru langsung terlihat; salinan tersimpan hanya dipakai saat offline.
 // Library dari CDN memakai salinan tersimpan (lebih cepat). Naikkan CACHE jika ingin membersihkan.
-const CACHE = "sakutrack-v2";
+const CACHE = "sakutrack-v4";
 const SHELL = ["./", "index.html", "app.js", "style.css", "manifest.json", "icon-192.png", "icon-512.png"];
 const HOST_CDN = ["cdn.tailwindcss.com", "cdn.jsdelivr.net", "cdnjs.cloudflare.com", "www.gstatic.com"];
 
