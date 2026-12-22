@@ -269,6 +269,7 @@ document.addEventListener("DOMContentLoaded", () => {
   setDefaultDate();
   setupCustomFilterDropdowns();
   setupAppExtras();
+  setupStickyTotal();
   loadDataFromFirestore();
 });
 
@@ -383,6 +384,7 @@ function renderDropdownItems(rawFilter = "") {
         div.addEventListener("click", () => {
           selectBarang(item, kategori);
           isiHargaTerakhir(item);
+          fokusSetelahPilihBarang();
         });
         dropdownListContainer.appendChild(div);
       }
@@ -407,6 +409,7 @@ function renderDropdownItems(rawFilter = "") {
       div.addEventListener("click", () => {
         selectBarang(t.namaBarang, kat);
         isiHargaTerakhir(t.namaBarang);
+        fokusSetelahPilihBarang();
       });
       dropdownListContainer.appendChild(div);
     }
@@ -426,6 +429,7 @@ function renderDropdownItems(rawFilter = "") {
       if (kategoriSelect.value) {
         selectBarang(rawFilter, kategoriSelect.value);
         isiHargaTerakhir(rawFilter);
+        fokusSetelahPilihBarang();
         return;
       }
       // 2) Tebak dari riwayat sendiri; 3) kalau tidak yakin, minta pilih (bukan diam-diam "Lainnya")
@@ -434,6 +438,7 @@ function renderDropdownItems(rawFilter = "") {
         selectBarang(rawFilter, saran.kategori);
         selectKategori(saran.kategori, saran.alasan);
         isiHargaTerakhir(rawFilter);
+        fokusSetelahPilihBarang();
       } else {
         selectBarang(rawFilter, "");
         isiHargaTerakhir(rawFilter);
@@ -592,6 +597,11 @@ function hargaTerakhirBarang(nama) {
 // Isi kolom harga & catatan dari transaksi terakhir barang. Isian yang sudah diketik/diubah
 // manual tidak ditimpa. Catatan diambil dari transaksi yang sama dengan harganya (satu paket),
 // jadi kalau transaksi terakhir tidak punya catatan, kolom catatan dikosongkan.
+function fokusSetelahPilihBarang() {
+  const target = getHargaValue() > 0 ? catatanInput : hargaInput;
+  requestAnimationFrame(() => target.focus());
+}
+
 function isiHargaTerakhir(nama) {
   const t = hargaTerakhirBarang(nama);
 
@@ -775,7 +785,7 @@ function loadDataFromFirestore() {
       console.error("Gagal memuat data:", error);
       unsubscribeTransaksi = null;
       dataSiap = true;
-      tabelPengeluaran.innerHTML = `<tr class="tx-msg"><td colspan="4" class="p-6 text-center text-rose-500">Data gagal dimuat. Periksa koneksi atau aturan akses Firestore, lalu muat ulang halaman.</td></tr>`;
+      tabelPengeluaran.innerHTML = `<tr class="tx-msg"><td colspan="5" class="p-6 text-center text-rose-500">Data gagal dimuat. Periksa koneksi atau aturan akses Firestore, lalu muat ulang halaman.</td></tr>`;
       toast("Data gagal dimuat.", "error");
     },
   );
@@ -1730,11 +1740,22 @@ function buatBaris(item) {
   return tr;
 }
 
+// Total ringkas muncul di header tabel setelah kartu total keluar dari viewport.
+function setupStickyTotal() {
+  const card = document.getElementById("totalCard");
+  const headerValue = document.getElementById("totalHeaderValue");
+  if (!card || !headerValue || !("IntersectionObserver" in window)) return;
+  const observer = new IntersectionObserver((entries) => {
+    headerValue.classList.toggle("is-visible", !entries[0].isIntersecting);
+  }, { threshold: 0.05 });
+  observer.observe(card);
+}
+
 // Render Tabel: Group by Tanggal (Terbaru di Atas) lalu Kategori & Barang A-Z
 function renderTabel() {
   if (!dataSiap) {
     tabelPengeluaran.innerHTML = Array.from({ length: 4 })
-      .map(() => `<tr class="tx-msg"><td colspan="4"><div class="skeleton"></div></td></tr>`)
+      .map(() => `<tr class="tx-msg"><td colspan="5"><div class="skeleton"></div></td></tr>`)
       .join("");
     return;
   }
@@ -1750,7 +1771,7 @@ function renderTabel() {
       : activeMonth === getBulanIni()
         ? "Belum ada transaksi bulan ini. Ketuk tombol + untuk mencatat."
         : "Tidak ada transaksi di bulan ini.";
-    tabelPengeluaran.innerHTML = `<tr class="tx-msg"><td colspan="4" class="p-6 text-center text-slate-400">${pesan}</td></tr>`;
+    tabelPengeluaran.innerHTML = `<tr class="tx-msg"><td colspan="5" class="p-6 text-center text-slate-400">${pesan}</td></tr>`;
   } else if (currentSortType !== "default" && currentSortOrder !== "default") {
     // Sort global aktif (klik header Tanggal / Harga)
     filtered.forEach((item) => {
@@ -1771,7 +1792,7 @@ function renderTabel() {
       const headerTr = document.createElement("tr");
       headerTr.className = "tx-date-row";
       headerTr.innerHTML = `
-        <td colspan="4" class="date-head bg-slate-200/80 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200">
+        <td colspan="5" class="date-head bg-slate-200/80 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200">
           <span><i class="fa-regular fa-calendar-days mr-1.5 text-brand-500"></i>${formatTanggalReadable(tanggal)}</span>
           <span class="whitespace-nowrap">${items.length} item, ${formatHargaK(subTotal)}</span>
         </td>
@@ -1787,6 +1808,8 @@ function renderTabel() {
   }
 
   totalHargaTampil.textContent = `Rp ${totalHarga.toLocaleString("id-ID")}`;
+  const totalHeaderValue = document.getElementById("totalHeaderValue");
+  if (totalHeaderValue) totalHeaderValue.textContent = `Rp ${totalHarga.toLocaleString("id-ID")}`;
   itemCount.textContent = `${filtered.length} item`;
 }
 
@@ -2568,8 +2591,8 @@ function renderFavorit() {
       catatanOtomatis = "";
       setHargaValue(0);
       catatanInput.value = "";
-      isiHargaTerakhir(f.nama); // selalu terisi (ketukan chip adalah pilihan yang disengaja)
-      hargaInput.focus();
+      isiHargaTerakhir(f.nama); // isi dari transaksi terakhir bila tersedia
+      fokusSetelahPilihBarang();
     });
     favContainer.appendChild(btn);
   });
