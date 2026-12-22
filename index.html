@@ -853,6 +853,11 @@ html:not(.dark) .swal2-html-container { color: var(--ink-2); }
 html:not(.dark) .swal2-confirm { background-color: var(--accent) !important; }
 html:not(.dark) .swal2-confirm:focus { box-shadow: 0 0 0 3px rgba(194, 83, 46, 0.35) !important; }
 
+
+/* Tombol tema berada di atas reset, keduanya menempati dua baris di kolom kanan. */
+.filter-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; }
+.filter-grid > #themeToggleBtn { grid-column: 3; grid-row: 1; }
+.filter-grid > #btnResetFilter { grid-column: 3; grid-row: 2; align-self: center; }
     </style>
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="icon-180.png" />
@@ -893,14 +898,7 @@ html:not(.dark) .swal2-confirm:focus { box-shadow: 0 0 0 3px rgba(194, 83, 46, 0
             >
           </p>
         </div>
-        <button
-          id="themeToggleBtn"
-          aria-label="Ganti tema"
-          class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:scale-105 transition"
-        >
-          <i class="fa-solid fa-moon dark:hidden"></i>
-          <i class="fa-solid fa-sun hidden dark:inline"></i>
-        </button>
+
       </header>
 
       <!-- Main Content -->
@@ -1282,6 +1280,12 @@ html:not(.dark) .swal2-confirm:focus { box-shadow: 0 0 0 3px rgba(194, 83, 46, 0
               </div>
             </div>
 
+            <!-- Tema tetap terlihat saat filter menempel di atas -->
+            <button type="button" id="themeToggleBtn" aria-label="Ganti tema" title="Ganti tema" class="theme-sticky-toggle">
+              <i class="fa-solid fa-moon dark:hidden"></i>
+              <i class="fa-solid fa-sun hidden dark:inline"></i>
+            </button>
+
             <!-- Reset filter (ikon) -->
             <button
               type="button"
@@ -1405,6 +1409,9 @@ html:not(.dark) .swal2-confirm:focus { box-shadow: 0 0 0 3px rgba(194, 83, 46, 0
                       ></i>
                     </button>
                   </th>
+                  <th id="totalHeaderCell" class="p-2 font-semibold text-center" aria-live="polite">
+                    <span id="totalHeaderValue" class="total-header-value">Rp 0</span>
+                  </th>
                   <th class="p-3 font-semibold">Barang</th>
                   <th class="p-3 font-semibold">Kategori</th>
                   <th class="p-3 font-semibold text-right">
@@ -1427,7 +1434,7 @@ html:not(.dark) .swal2-confirm:focus { box-shadow: 0 0 0 3px rgba(194, 83, 46, 0
                 class="divide-y divide-slate-200 dark:divide-slate-800"
               >
                 <tr>
-                  <td colspan="4" class="p-4 text-center text-slate-400">
+                  <td colspan="5" class="p-4 text-center text-slate-400">
                     Memuat data...
                   </td>
                 </tr>
