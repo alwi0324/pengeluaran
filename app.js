@@ -936,6 +936,7 @@ function loadDataFromFirestore() {
     q,
     (snapshot) => {
       listTransaksi = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      kirimKeWidget();
 
       // Sinkronkan kategori & barang dari database ke daftar lokal agar muncul di dropdown input
       listTransaksi.forEach((data) => {
@@ -2718,6 +2719,9 @@ btnExportCsv.addEventListener("click", async () => {
       ...rows.map((r) => r.map(escapeCsvCell).join(",")),
     ].join("\r\n");
 
+    if (window.SakuWidget) {
+      window.SakuWidget.simpanCsv(fileName, "\uFEFF" + csvContent); // di dalam APK
+    } else {
     const blob = new Blob(["\uFEFF" + csvContent], {
       type: "text/csv;charset=utf-8;",
     });
@@ -2730,6 +2734,7 @@ btnExportCsv.addEventListener("click", async () => {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+    }
 
     Swal.fire({
       icon: "success",
@@ -2946,6 +2951,22 @@ function closeFormSheet() {
   formSection.classList.remove("open");
   formBackdrop.classList.add("hidden");
   document.body.classList.remove("no-scroll");
+}
+
+// Kirim total hari ini & bulan ini ke widget Android (hanya ada di dalam APK)
+function kirimKeWidget() {
+  if (!window.SakuWidget) return;
+  const d = new Date();
+  const hariIni = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const bulanIni = hariIni.slice(0, 7);
+  let hari = 0;
+  let bulan = 0;
+  listTransaksi.forEach((t) => {
+    const harga = Number(t.harga) || 0;
+    if (t.tanggal === hariIni) hari += harga;
+    if (String(t.tanggal).startsWith(bulanIni)) bulan += harga;
+  });
+  window.SakuWidget.update(hariIni, `Rp ${hari.toLocaleString("id-ID")}`, `Rp ${bulan.toLocaleString("id-ID")}`);
 }
 
 function updateNetBadge() {
